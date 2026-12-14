@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Shohoz Admin</string>
+    <string name="title_activity_main">Shohoz Admin</string>
+    <string name="package_name">com.shohozmart.admin</string>
+    <string name="custom_url_scheme">com.shohozmart.admin</string>
+</resources>

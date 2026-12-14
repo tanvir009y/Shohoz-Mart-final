@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "283635209859",
+    "project_id": "shohoz-mart-1ee8b",
+    "storage_bucket": "shohoz-mart-1ee8b.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:283635209859:android:8a0e7e632cf4976a806db6",
+        "android_client_info": {
+          "package_name": "com.shohozmart.admin"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAi2tgrGtqM3LDDG91kA8-8DElDG-JVGOg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
