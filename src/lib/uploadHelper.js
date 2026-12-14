@@ -1,44 +1,72 @@
-import { supabase } from './supabase';
+import { createClient } from '@supabase/supabase-js';
 
-const BUCKET = process.env.SUPABASE_BUCKET_NAME || 'shohoz-mart';
+let supabaseInstance = null;
 
-export async function uploadImageToSupabase(file, folder) {
-  if (!file || typeof file === 'string') return file || '';
-
-  const bytes = await file.arrayBuffer();
-  const buffer = Buffer.from(bytes);
-  const rawExt = file.name?.split('.').pop()?.toLowerCase() || 'jpg';
-  const safeExt = rawExt.replace(/[^a-z0-9]/g, '') || 'jpg';
-  const fileName = `${folder}/${Date.now()}-${Math.random().toString(36).substring(2, 9)}.${safeExt}`;
-
-  const { error } = await supabase.storage
-    .from(BUCKET)
-    .upload(fileName, buffer, {
-      contentType: file.type || `image/${safeExt}`,
-      cacheControl: '3600',
-      upsert: false,
-    });
-
-  if (error) {
-    throw new Error(`Supabase Upload Error: ${error.message}`);
+function getSupabaseClient() {
+  if (supabaseInstance) {
+    return supabaseInstance;
   }
 
-  const { data } = supabase.storage.from(BUCKET).getPublicUrl(fileName);
-  return data.publicUrl;
+  const supabaseUrl = (
+    process.env.NEXT_PUBLIC_SUPABASE_URL ||
+    process.env.SUPABASE_URL ||
+    ''
+  ).trim();
+
+  const supabaseKey = (
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    process.env.SUPABASE_ANON_KEY ||
+    ''
+  ).trim();
+
+  if (!supabaseUrl || !supabaseKey) {
+    return null;
+  }
+
+  supabaseInstance = createClient(supabaseUrl, supabaseKey);
+  return supabaseInstance;
 }
 
-export async function deleteImageFromSupabase(imageUrl) {
-  if (!imageUrl || typeof imageUrl !== 'string') return;
-  try {
-    const marker = `/public/${BUCKET}/`;
-    const idx = imageUrl.indexOf(marker);
-    if (idx !== -1) {
-      const storagePath = decodeURIComponent(imageUrl.slice(idx + marker.length).split('?')[0]);
-      if (storagePath) {
-        await supabase.storage.from(BUCKET).remove([storagePath]);
-      }
-    }
-  } catch (err) {
-    console.error('Failed to delete old image from Supabase:', err);
+export async function uploadImageToSupabase(fileOrBuffer, folder = 'banners', fileName = null) {
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    throw new Error('Supabase URL or API key is missing in environment variables.');
   }
+
+  const bucket = process.env.SUPABASE_BUCKET || 'images';
+  const safeName = fileName || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+  const filePath = folder ? `${folder}/${safeName}` : safeName;
+
+  const { error } = await supabase.storage.from(bucket).upload(filePath, fileOrBuffer, {
+    upsert: true,
+    contentType: fileOrBuffer?.type || 'image/jpeg',
+  });
+
+  if (error) {
+    throw error;
+  }
+
+  const { data } = supabase.storage.from(bucket).getPublicUrl(filePath);
+  return data?.publicUrl || '';
+}
+
+export async function deleteImageFromSupabase(filePathOrUrl) {
+  const supabase = getSupabaseClient();
+  if (!supabase || !filePathOrUrl) {
+    return false;
+  }
+
+  const bucket = process.env.SUPABASE_BUCKET || 'images';
+  let objectPath = filePathOrUrl;
+
+  if (filePathOrUrl.startsWith('http')) {
+    const marker = `/public/${bucket}/`;
+    const idx = filePathOrUrl.indexOf(marker);
+    if (idx === -1) return false;
+    objectPath = decodeURIComponent(filePathOrUrl.slice(idx + marker.length));
+  }
+
+  const { error } = await supabase.storage.from(bucket).remove([objectPath]);
+  return !error;
 }
