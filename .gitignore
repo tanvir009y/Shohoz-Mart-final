@@ -35,3 +35,4 @@ node_modules/
 serviceAccountKey*.json
 .env.local
 .env*.local
+.vercel
