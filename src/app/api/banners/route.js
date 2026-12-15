@@ -1,7 +1,8 @@
-import { NextResponse } from 'next/server';
-import { getAdminDb } from '@/lib/firebaseAdmin';
-
+export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
+
+import { NextResponse } from 'next/server';
+import { getAdminRtdb } from '@/lib/firebaseAdmin';
 
 async function parseIncomingBody(request) {
   const ct = (request.headers.get('content-type') || '').toLowerCase();
@@ -22,12 +23,15 @@ async function parseIncomingBody(request) {
 
 export async function GET() {
   try {
-    const db = getAdminDb();
-    if (!db) {
+    const rtdb = getAdminRtdb();
+    if (!rtdb) {
       return NextResponse.json({ success: true, data: [] });
     }
-    const snap = await db.collection('banners').get();
-    const list = snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+    const snap = await rtdb.ref('banners').get();
+    const val = snap.val();
+    const list = val && typeof val === 'object'
+      ? Object.entries(val).map(([id, item]) => ({ id, ...(item || {}) }))
+      : [];
     return NextResponse.json({ success: true, data: list });
   } catch (err) {
     return NextResponse.json(
@@ -39,17 +43,17 @@ export async function GET() {
 
 export async function POST(request) {
   try {
-    const db = getAdminDb();
-    if (!db) {
+    const rtdb = getAdminRtdb();
+    if (!rtdb) {
       return NextResponse.json(
-        { success: false, error: 'Database connection is not configured.' },
+        { success: false, error: 'Realtime Database connection is not configured.' },
         { status: 500 }
       );
     }
 
     const body = await parseIncomingBody(request);
     const title = String(body?.title || body?.name || '').trim();
-    const link = String(body?.link || '/').trim() || '/';
+    const rawLink = String(body?.link || body?.clickLink || '/').trim() || '/';
     const priority = Number(body?.priority ?? 999);
     const imageUrl = String(body?.imageUrl ?? body?.image ?? '').trim();
 
@@ -62,7 +66,8 @@ export async function POST(request) {
 
     const docData = {
       title: title || 'Banner',
-      link,
+      link: rawLink,
+      clickLink: rawLink,
       priority: Number.isFinite(priority) ? priority : 999,
       imageUrl,
       image: imageUrl,
@@ -70,11 +75,13 @@ export async function POST(request) {
       updatedAt: new Date().toISOString(),
     };
 
-    const ref = await db.collection('banners').add(docData);
+    const newRef = rtdb.ref('banners').push();
+    await newRef.set(docData);
+
     return NextResponse.json({
       success: true,
-      id: ref.id,
-      data: { id: ref.id, ...docData },
+      id: newRef.key,
+      data: { id: newRef.key, ...docData },
     });
   } catch (err) {
     return NextResponse.json(

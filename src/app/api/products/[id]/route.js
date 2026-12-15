@@ -1,112 +1,111 @@
-import { NextResponse } from 'next/server';
-import { getAdminDb } from '@/lib/firebaseAdmin';
-
+export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-function normalizeImageUrl(raw) {
-  const val = String(raw || '').trim();
-  if (!val) return '';
-  if (val.startsWith('data:image/') || /^https?:\/\//i.test(val) || val.startsWith('/')) {
-    return val;
+import { NextResponse } from 'next/server';
+import { getAdminRtdb } from '@/lib/firebaseAdmin';
+import { uploadImageToSupabase, deleteImageFromSupabase } from '@/lib/uploadHelper';
+
+async function parseBody(req) {
+  const ct = (req.headers.get('content-type') || '').toLowerCase();
+  if (ct.includes('multipart/form-data') || ct.includes('application/x-www-form-urlencoded')) {
+    const fd = await req.formData();
+    const obj = {};
+    for (const [k, v] of fd.entries()) {
+      obj[k] = v;
+    }
+    return { isFormData: true, data: obj };
   }
-  return '';
+  const text = await req.text();
+  if (!text || !text.trim()) return { isFormData: false, data: {} };
+  return { isFormData: false, data: JSON.parse(text) };
 }
 
-export async function PUT(request, context) {
+export async function PUT(req, { params }) {
   try {
-    const db = getAdminDb();
-    if (!db) {
-      return NextResponse.json(
-        { success: false, message: 'Database connection is not configured.' },
-        { status: 500 }
-      );
+    const rtdb = getAdminRtdb();
+    if (!rtdb) {
+      return NextResponse.json({ success: false, error: 'Realtime Database not configured' }, { status: 500 });
     }
 
-    const params = await context.params;
-    const id = String(params?.id || '').trim();
-    if (!id) {
-      return NextResponse.json(
-        { success: false, message: 'Product ID is required.' },
-        { status: 400 }
-      );
+    const { id } = await params;
+    const { isFormData, data: body } = await parseBody(req);
+    const itemRef = rtdb.ref(`products/${id}`);
+    const existingSnap = await itemRef.get();
+
+    if (!existingSnap.exists()) {
+      return NextResponse.json({ success: false, error: 'Product not found' }, { status: 404 });
     }
 
-    const body = await request.json();
-    const updatePayload = { ...body };
-    delete updatePayload.id;
+    const existingData = existingSnap.val() || {};
+    let imageUrl = existingData.imageUrl ?? existingData.image ?? '';
 
-    if ('name' in updatePayload) {
-      updatePayload.name = String(updatePayload.name || '').trim();
-    }
-    if ('price' in updatePayload) {
-      const p = Number(updatePayload.price ?? 0);
-      updatePayload.price = Number.isFinite(p) ? p : 0;
-    }
-    if ('discount' in updatePayload) {
-      const d = Number(updatePayload.discount ?? 0);
-      updatePayload.discount = Number.isFinite(d) ? d : 0;
-    }
-    if ('priority' in updatePayload) {
-      const pr = Number(updatePayload.priority ?? 999);
-      updatePayload.priority = Number.isFinite(pr) ? pr : 999;
-    }
-    if ('stock' in updatePayload || 'quantity' in updatePayload) {
-      const stockNum = Number(updatePayload.stock ?? updatePayload.quantity ?? 0);
-      const safeStock = Number.isFinite(stockNum) ? stockNum : 0;
-      updatePayload.stock = safeStock;
-      updatePayload.quantity = safeStock;
-    }
-    if ('description' in updatePayload || 'details' in updatePayload) {
-      const textDesc = String(updatePayload.description ?? updatePayload.details ?? '').trim();
-      updatePayload.description = textDesc;
-      updatePayload.details = textDesc;
-    }
-    if ('imageUrl' in updatePayload || 'image' in updatePayload) {
-      const cleanImg = normalizeImageUrl(updatePayload.imageUrl ?? updatePayload.image ?? '');
-      updatePayload.imageUrl = cleanImg;
-      updatePayload.image = cleanImg;
+    if (isFormData && body.image && typeof body.image !== 'string') {
+      await deleteImageFromSupabase(existingData.imageUrl);
+      imageUrl = await uploadImageToSupabase(body.image, 'products');
+    } else if (body.imageUrl !== undefined || body.image !== undefined) {
+      imageUrl = String(body.imageUrl ?? body.image ?? '').trim();
     }
 
-    updatePayload.updatedAt = new Date().toISOString();
+    const priceRaw = body.price !== undefined ? Number(body.price) : Number(existingData.price ?? 0);
+    const discountRaw = body.discount !== undefined ? Number(body.discount) : Number(existingData.discount ?? 0);
+    const priorityRaw = body.priority !== undefined ? Number(body.priority) : Number(existingData.priority ?? 999);
+    const stockRaw =
+      body.stock !== undefined
+        ? Number(body.stock)
+        : body.quantity !== undefined
+        ? Number(body.quantity)
+        : Number(existingData.stock ?? existingData.quantity ?? 0);
+    const descVal =
+      body.description !== undefined
+        ? String(body.description)
+        : body.details !== undefined
+        ? String(body.details)
+        : (existingData.description ?? existingData.details ?? '');
 
-    await db.collection('products').doc(id).set(updatePayload, { merge: true });
-    return NextResponse.json({
-      success: true,
-      data: { id, ...updatePayload },
-    });
-  } catch (err) {
-    return NextResponse.json(
-      { success: false, message: err?.message || 'Failed to update product.' },
-      { status: 500 }
-    );
+    const updatedData = {
+      name: body.name !== undefined ? String(body.name).trim() : existingData.name,
+      price: Number.isFinite(priceRaw) ? priceRaw : 0,
+      discount: Number.isFinite(discountRaw) ? discountRaw : 0,
+      categoryId: body.categoryId !== undefined ? String(body.categoryId) : (existingData.categoryId || ''),
+      categoryName: body.categoryName !== undefined ? String(body.categoryName) : (existingData.categoryName || ''),
+      priority: Number.isFinite(priorityRaw) ? priorityRaw : 999,
+      stock: Number.isFinite(stockRaw) ? stockRaw : 0,
+      quantity: Number.isFinite(stockRaw) ? stockRaw : 0,
+      description: descVal,
+      details: descVal,
+      imageUrl,
+      image: imageUrl,
+      updatedAt: new Date().toISOString(),
+    };
+
+    await itemRef.update(updatedData);
+    return NextResponse.json({ success: true, data: { id, ...existingData, ...updatedData } });
+  } catch (error) {
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to update product' }, { status: 500 });
   }
 }
 
-export async function DELETE(request, context) {
+export async function DELETE(req, { params }) {
   try {
-    const db = getAdminDb();
-    if (!db) {
-      return NextResponse.json(
-        { success: false, message: 'Database connection is not configured.' },
-        { status: 500 }
-      );
+    const rtdb = getAdminRtdb();
+    if (!rtdb) {
+      return NextResponse.json({ success: false, error: 'Realtime Database not configured' }, { status: 500 });
     }
 
-    const params = await context.params;
-    const id = String(params?.id || '').trim();
-    if (!id) {
-      return NextResponse.json(
-        { success: false, message: 'Product ID is required.' },
-        { status: 400 }
-      );
+    const { id } = await params;
+    const itemRef = rtdb.ref(`products/${id}`);
+    const snap = await itemRef.get();
+
+    if (snap.exists()) {
+      const data = snap.val() || {};
+      if (data.imageUrl) {
+        await deleteImageFromSupabase(data.imageUrl);
+      }
+      await itemRef.remove();
     }
 
-    await db.collection('products').doc(id).delete();
-    return NextResponse.json({ success: true, id });
-  } catch (err) {
-    return NextResponse.json(
-      { success: false, message: err?.message || 'Failed to delete product.' },
-      { status: 500 }
-    );
+    return NextResponse.json({ success: true, message: 'Product deleted' });
+  } catch (error) {
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to delete product' }, { status: 500 });
   }
 }

@@ -1,83 +1,76 @@
+export const dynamic = 'force-dynamic';
+export const runtime = 'nodejs';
+
 import { NextResponse } from 'next/server';
-import { db } from '@/lib/firebaseAdmin';
+import { getAdminRtdb } from '@/lib/firebaseAdmin';
 
-function recalculateTotals(rawOrder, nextItems) {
-  const items = Array.isArray(nextItems) ? nextItems : [];
-  const subtotal = items.reduce((sum, it) => {
-    const unit = Math.max(0, Number(it.price || 0) - Number(it.discount || 0));
-    const qty = Math.max(1, Number(it.qty || 1));
-    return sum + unit * qty;
-  }, 0);
-
-  const deliveryCharge = Number(rawOrder.deliveryCharge ?? 0);
-  const extraDiscount = Number(rawOrder.extraDiscount ?? rawOrder.couponDiscount ?? 0);
-  const grandTotal = Math.max(0, subtotal + deliveryCharge - extraDiscount);
-
-  return {
-    items,
-    subtotal,
-    productSubtotal: subtotal,
-    deliveryCharge,
-    extraDiscount,
-    couponDiscount: extraDiscount,
-    grandTotal,
-    total: grandTotal,
-  };
-}
-
-export async function PATCH(req, context) {
+export async function PATCH(req, { params }) {
   try {
-    const resolvedParams = await context.params;
-    const id = resolvedParams?.id;
-    if (!id) {
-      return NextResponse.json({ success: false, error: 'Order ID is required' }, { status: 400 });
+    const rtdb = getAdminRtdb();
+    if (!rtdb) {
+      return NextResponse.json({ success: false, error: 'Realtime Database not configured' }, { status: 500 });
     }
 
+    const { id } = await params;
     const body = await req.json();
-    const docRef = db.collection('orders').doc(String(id));
-    const snap = await docRef.get();
+    const itemRef = rtdb.ref(`orders/${id}`);
+    const existingSnap = await itemRef.get();
 
-    if (!snap.exists) {
+    if (!existingSnap.exists()) {
       return NextResponse.json({ success: false, error: 'Order not found' }, { status: 404 });
     }
 
-    const existing = snap.data() || {};
-    const updates = {
+    const existing = existingSnap.val() || {};
+    const nextItems = Array.isArray(body?.items) ? body.items : existing.items || [];
+
+    const subtotal = nextItems.reduce(
+      (sum, it) =>
+        sum +
+        Math.max(0, Number(it.price || 0) - Number(it.discount || 0)) *
+          Math.max(1, Number(it.qty || 1)),
+      0
+    );
+    const discount = Number(body?.extraDiscount ?? body?.couponDiscount ?? existing.extraDiscount ?? existing.couponDiscount ?? 0);
+    const deliveryCharge = Number(body?.deliveryCharge ?? existing.deliveryCharge ?? 0);
+    const grandTotal =
+      body?.grandTotal !== undefined
+        ? Number(body.grandTotal)
+        : Math.max(0, subtotal - discount + deliveryCharge);
+
+    const nextStatus = body?.status !== undefined ? String(body.status) : existing.status;
+    const deliveredAt =
+      String(nextStatus || '').toLowerCase() === 'delivered'
+        ? (existing.deliveredAt || new Date().toISOString())
+        : existing.deliveredAt;
+
+    const updatedData = {
+      ...body,
+      items: nextItems,
+      status: nextStatus,
+      subtotal,
+      grandTotal,
+      ...(deliveredAt ? { deliveredAt } : {}),
       updatedAt: new Date().toISOString(),
     };
 
-    if (typeof body.status === 'string' && body.status.trim()) {
-      updates.status = body.status.trim();
-    }
-
-    if (Array.isArray(body.items)) {
-      const calc = recalculateTotals(existing, body.items);
-      Object.assign(updates, calc);
-    }
-
-    await docRef.set(updates, { merge: true });
-    const updatedSnap = await docRef.get();
-
-    return NextResponse.json(
-      { success: true, data: { id: updatedSnap.id, ...updatedSnap.data() } },
-      { status: 200 }
-    );
+    await itemRef.update(updatedData);
+    return NextResponse.json({ success: true, data: { id, ...existing, ...updatedData } });
   } catch (error) {
-    console.error('PATCH /api/orders/[id] error:', error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to update order' }, { status: 500 });
   }
 }
 
-export async function DELETE(_req, context) {
+export async function DELETE(req, { params }) {
   try {
-    const resolvedParams = await context.params;
-    const id = resolvedParams?.id;
-    if (!id) {
-      return NextResponse.json({ success: false, error: 'Order ID is required' }, { status: 400 });
+    const rtdb = getAdminRtdb();
+    if (!rtdb) {
+      return NextResponse.json({ success: false, error: 'Realtime Database not configured' }, { status: 500 });
     }
-    await db.collection('orders').doc(String(id)).delete();
-    return NextResponse.json({ success: true, id: String(id) }, { status: 200 });
+
+    const { id } = await params;
+    await rtdb.ref(`orders/${id}`).remove();
+    return NextResponse.json({ success: true, message: 'Order deleted' });
   } catch (error) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to delete order' }, { status: 500 });
   }
 }

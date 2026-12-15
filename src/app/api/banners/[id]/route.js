@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 import { NextResponse } from 'next/server';
-import { getAdminDb } from '@/lib/firebaseAdmin';
+import { getAdminRtdb } from '@/lib/firebaseAdmin';
 import { uploadImageToSupabase, deleteImageFromSupabase } from '@/lib/uploadHelper';
 
 async function parseBody(req) {
@@ -22,21 +22,21 @@ async function parseBody(req) {
 
 export async function PUT(req, { params }) {
   try {
-    const db = getAdminDb();
-    if (!db) {
-      return NextResponse.json({ success: false, error: 'Database not configured' }, { status: 500 });
+    const rtdb = getAdminRtdb();
+    if (!rtdb) {
+      return NextResponse.json({ success: false, error: 'Realtime Database not configured' }, { status: 500 });
     }
 
     const { id } = await params;
     const { isFormData, data: body } = await parseBody(req);
-    const docRef = db.collection('banners').doc(id);
-    const existingDoc = await docRef.get();
+    const itemRef = rtdb.ref(`banners/${id}`);
+    const existingSnap = await itemRef.get();
 
-    if (!existingDoc.exists) {
+    if (!existingSnap.exists()) {
       return NextResponse.json({ success: false, error: 'Banner not found' }, { status: 404 });
     }
 
-    const existingData = existingDoc.data() || {};
+    const existingData = existingSnap.val() || {};
     let imageUrl = existingData.imageUrl ?? existingData.image ?? '';
 
     if (isFormData && body.image && typeof body.image !== 'string') {
@@ -64,7 +64,7 @@ export async function PUT(req, { params }) {
       updatedAt: new Date().toISOString(),
     };
 
-    await docRef.set(updatedData, { merge: true });
+    await itemRef.update(updatedData);
     return NextResponse.json({ success: true, data: { id, ...existingData, ...updatedData } });
   } catch (error) {
     return NextResponse.json({ success: false, error: error?.message || 'Failed to update banner' }, { status: 500 });
@@ -73,21 +73,21 @@ export async function PUT(req, { params }) {
 
 export async function DELETE(req, { params }) {
   try {
-    const db = getAdminDb();
-    if (!db) {
-      return NextResponse.json({ success: false, error: 'Database not configured' }, { status: 500 });
+    const rtdb = getAdminRtdb();
+    if (!rtdb) {
+      return NextResponse.json({ success: false, error: 'Realtime Database not configured' }, { status: 500 });
     }
 
     const { id } = await params;
-    const docRef = db.collection('banners').doc(id);
-    const doc = await docRef.get();
+    const itemRef = rtdb.ref(`banners/${id}`);
+    const snap = await itemRef.get();
 
-    if (doc.exists) {
-      const data = doc.data() || {};
+    if (snap.exists()) {
+      const data = snap.val() || {};
       if (data.imageUrl) {
         await deleteImageFromSupabase(data.imageUrl);
       }
-      await docRef.delete();
+      await itemRef.remove();
     }
 
     return NextResponse.json({ success: true, message: 'Banner deleted' });

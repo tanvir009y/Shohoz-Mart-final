@@ -1,7 +1,8 @@
-import { NextResponse } from 'next/server';
-import { getAdminDb } from '@/lib/firebaseAdmin';
-
+export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
+
+import { NextResponse } from 'next/server';
+import { getAdminRtdb } from '@/lib/firebaseAdmin';
 
 async function parseIncomingBody(request) {
   const ct = (request.headers.get('content-type') || '').toLowerCase();
@@ -9,9 +10,7 @@ async function parseIncomingBody(request) {
     const fd = await request.formData();
     const obj = {};
     for (const [k, v] of fd.entries()) {
-      if (typeof v === 'string') {
-        obj[k] = v;
-      }
+      if (typeof v === 'string') obj[k] = v;
     }
     return obj;
   }
@@ -20,23 +19,17 @@ async function parseIncomingBody(request) {
   return JSON.parse(text);
 }
 
-function normalizeImageUrl(raw) {
-  const val = String(raw || '').trim();
-  if (!val) return '';
-  if (val.startsWith('data:image/') || /^https?:\/\//i.test(val) || val.startsWith('/')) {
-    return val;
-  }
-  return '';
-}
-
 export async function GET() {
   try {
-    const db = getAdminDb();
-    if (!db) {
+    const rtdb = getAdminRtdb();
+    if (!rtdb) {
       return NextResponse.json({ success: true, data: [] });
     }
-    const snap = await db.collection('products').get();
-    const list = snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+    const snap = await rtdb.ref('products').get();
+    const val = snap.val();
+    const list = val && typeof val === 'object'
+      ? Object.entries(val).map(([id, item]) => ({ id, ...(item || {}) }))
+      : [];
     return NextResponse.json({ success: true, data: list });
   } catch (err) {
     return NextResponse.json(
@@ -48,10 +41,10 @@ export async function GET() {
 
 export async function POST(request) {
   try {
-    const db = getAdminDb();
-    if (!db) {
+    const rtdb = getAdminRtdb();
+    if (!rtdb) {
       return NextResponse.json(
-        { success: false, error: 'Database connection is not configured.' },
+        { success: false, error: 'Realtime Database connection is not configured.' },
         { status: 500 }
       );
     }
@@ -68,11 +61,10 @@ export async function POST(request) {
     const price = Number(body?.price ?? 0);
     const discount = Number(body?.discount ?? 0);
     const priority = Number(body?.priority ?? 999);
-    const stockVal = Number(body?.stock ?? body?.quantity ?? 0);
+    const stock = Number(body?.stock ?? body?.quantity ?? 0);
+    const imageUrl = String(body?.imageUrl ?? body?.image ?? '').trim();
     const description = String(body?.description ?? body?.details ?? '').trim();
-    const imageUrl = normalizeImageUrl(body?.imageUrl ?? body?.image ?? '');
 
-    const now = new Date().toISOString();
     const docData = {
       name,
       price: Number.isFinite(price) ? price : 0,
@@ -80,21 +72,24 @@ export async function POST(request) {
       categoryId: String(body?.categoryId || '').trim(),
       categoryName: String(body?.categoryName || '').trim(),
       priority: Number.isFinite(priority) ? priority : 999,
-      stock: Number.isFinite(stockVal) ? stockVal : 0,
-      quantity: Number.isFinite(stockVal) ? stockVal : 0,
+      stock: Number.isFinite(stock) ? stock : 0,
+      quantity: Number.isFinite(stock) ? stock : 0,
+      unit: String(body?.unit || '').trim(),
       description,
       details: description,
       imageUrl,
       image: imageUrl,
-      createdAt: now,
-      updatedAt: now,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
     };
 
-    const ref = await db.collection('products').add(docData);
+    const newRef = rtdb.ref('products').push();
+    await newRef.set(docData);
+
     return NextResponse.json({
       success: true,
-      id: ref.id,
-      data: { id: ref.id, ...docData },
+      id: newRef.key,
+      data: { id: newRef.key, ...docData },
     });
   } catch (err) {
     return NextResponse.json(
