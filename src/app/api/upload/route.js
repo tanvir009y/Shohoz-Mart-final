@@ -45,18 +45,18 @@ export async function POST(request) {
     const safeName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${cleanOriginal}`;
 
     if (hasSupabaseConfig()) {
-      try {
-        const publicUrl = await uploadImageToSupabase(buffer, folder, safeName);
-        if (publicUrl) {
-          return NextResponse.json({
-            success: true,
-            url: publicUrl,
-            imageUrl: publicUrl,
-          });
-        }
-      } catch {
-        // Fallback to inline data URL below when Supabase is unconfigured or fails
+      const publicUrl = await uploadImageToSupabase(buffer, folder, safeName);
+      if (!publicUrl) {
+        return NextResponse.json(
+          { success: false, error: 'Supabase upload did not return a public URL.' },
+          { status: 500 }
+        );
       }
+      return NextResponse.json({
+        success: true,
+        url: publicUrl,
+        imageUrl: publicUrl,
+      });
     }
 
     const dataUrl = `data:${mimeType};base64,${buffer.toString('base64')}`;

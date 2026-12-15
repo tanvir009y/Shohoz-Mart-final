@@ -16,14 +16,14 @@ export default function ProductDetailsPage() {
   useEffect(() => {
     if (!id) return;
     Promise.all([
-      fetch('/api/products').then((r) => r.json()),
-      fetch('/api/categories').then((r) => r.json()),
+      fetch('/api/products', { cache: 'no-store' }).then((r) => r.json()),
+      fetch('/api/categories', { cache: 'no-store' }).then((r) => r.json()),
     ])
       .then(([prodRes, catRes]) => {
-        const found = (prodRes.data || []).find((p) => p.id === id);
+        const found = (prodRes.data || []).find((p) => String(p.id) === String(id));
         setProduct(found || null);
         if (found?.categoryId) {
-          const cat = (catRes.data || []).find((c) => c.id === found.categoryId);
+          const cat = (catRes.data || []).find((c) => String(c.id) === String(found.categoryId));
           setCategoryDiscount(Number(cat?.discount || 0));
         }
       })
@@ -53,7 +53,9 @@ export default function ProductDetailsPage() {
   const effectiveDiscount = productDiscount > 0 ? productDiscount : categoryDiscount;
   const originalPrice = Number(product.price || 0);
   const finalPrice = Math.round(originalPrice - (originalPrice * effectiveDiscount) / 100);
-  const outOfStock = Number(product.stock ?? 0) <= 0;
+  const outOfStock = Number(product.stock ?? product.quantity ?? 0) <= 0;
+  const stockCount = Number(product.stock ?? product.quantity ?? 0);
+  const descriptionText = product.description || product.details || 'Fresh quality grocery item sourced and delivered by Shohoz Mart.';
 
   return (
     <main className="container" style={{ paddingTop: 16 }}>
@@ -75,7 +77,15 @@ export default function ProductDetailsPage() {
           boxShadow: 'var(--shadow-sm)',
         }}
       >
-        <div style={{ position: 'relative', background: 'var(--green-tint)', borderRadius: 14, overflow: 'hidden', aspectRatio: '1 / 1' }}>
+        <div
+          style={{
+            position: 'relative',
+            background: 'var(--green-tint)',
+            borderRadius: 14,
+            overflow: 'hidden',
+            aspectRatio: '1 / 1',
+          }}
+        >
           {effectiveDiscount > 0 && (
             <span className="discount-tag" style={{ fontSize: '0.85rem', padding: '5px 10px' }}>
               {effectiveDiscount}% OFF
@@ -83,7 +93,11 @@ export default function ProductDetailsPage() {
           )}
           <img
             src={product.imageUrl || '/logo.png'}
-            alt={product.name}
+            alt={product.name || 'Product'}
+            onError={(e) => {
+              e.currentTarget.onerror = null;
+              e.currentTarget.src = '/logo.png';
+            }}
             style={{ width: '100%', height: '100%', objectFit: 'cover' }}
           />
         </div>
@@ -128,16 +142,31 @@ export default function ProductDetailsPage() {
             )}
           </div>
 
-          <p style={{ fontSize: '0.88rem', fontWeight: 700, color: outOfStock ? 'var(--danger)' : 'var(--green-main)', marginBottom: 16 }}>
-            {outOfStock ? '● Currently Out of Stock' : `● In Stock (${product.stock} available)`}
+          <p
+            style={{
+              fontSize: '0.88rem',
+              fontWeight: 700,
+              color: outOfStock ? 'var(--danger)' : 'var(--green-main)',
+              marginBottom: 16,
+            }}
+          >
+            {outOfStock ? '● Currently Out of Stock' : `● In Stock (${stockCount} available)`}
           </p>
 
           <p style={{ color: '#334155', fontSize: '0.95rem', marginBottom: 22, whiteSpace: 'pre-line' }}>
-            {product.details || 'Fresh quality grocery item sourced and delivered by Shohoz Mart.'}
+            {descriptionText}
           </p>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, maxWidth: 360 }}>
-            <div style={{ display: 'flex', alignItems: 'center', border: '1.5px solid var(--green-main)', borderRadius: 10, overflow: 'hidden' }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                border: '1.5px solid var(--green-main)',
+                borderRadius: 10,
+                overflow: 'hidden',
+              }}
+            >
               <button
                 type="button"
                 onClick={() => setQty((q) => Math.max(1, q - 1))}
