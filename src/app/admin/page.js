@@ -323,7 +323,7 @@ export default function AdminPage() {
       cust.address ||
       ord?.address ||
       [road, area, district].filter(Boolean).join(', ') ||
-      'â€”';
+      'Ã¢â‚¬â€';
     const items = Array.isArray(ord?.items) ? ord.items : [];
     const subtotal =
       ord?.subtotal ??
@@ -410,7 +410,7 @@ export default function AdminPage() {
     });
 
     if (res?.success) {
-      setStatusMsg(`Added ${prod.name} (Ã—${qtyToAdd}) to order #${ord.id}.`);
+      setStatusMsg(`Added ${prod.name} (Ãƒâ€”${qtyToAdd}) to order #${ord.id}.`);
       setAddingItemOrderId(null);
       setSelectedProductId('');
       setExtraItemQty(1);
@@ -586,6 +586,8 @@ export default function AdminPage() {
       ...(type === 'product'
         ? {
             discount: Number(data.discount ?? 0),
+            stock: Number(data.stock ?? data.quantity ?? 0),
+            quantity: Number(data.stock ?? data.quantity ?? 0),
             description: data.description || '',
             details: data.description || '',
           }
@@ -593,6 +595,8 @@ export default function AdminPage() {
       ...(type === 'category'
         ? {
             discount: Number(data.discount ?? 0),
+            stock: Number(data.stock ?? data.quantity ?? 0),
+            quantity: Number(data.stock ?? data.quantity ?? 0),
           }
         : {}),
     };
@@ -711,7 +715,7 @@ export default function AdminPage() {
               fontWeight: 600,
             }}
           >
-            â† Back to Storefront
+            Ã¢â€ Â Back to Storefront
           </Link>
         </form>
       </main>
@@ -737,7 +741,7 @@ export default function AdminPage() {
           }}
         >
           <div>
-            <strong>ðŸš¨ NEW ORDER ALARM!</strong> {newOrderIds.length} new order(s) arrived.
+            <strong>Ã°Å¸Å¡Â¨ NEW ORDER ALARM!</strong> {newOrderIds.length} new order(s) arrived.
           </div>
 
           <button
@@ -784,7 +788,7 @@ export default function AdminPage() {
             fontSize: '0.84rem',
           }}
         >
-          View Storefront â†’
+          View Storefront Ã¢â€ â€™
         </Link>
       </div>
 
@@ -907,7 +911,7 @@ export default function AdminPage() {
                         {statusVal}
                       </span>
                       <span style={{ fontWeight: 800, fontSize: '1.05rem', color: '#14532D' }}>
-                        à§³{info.grandTotal}
+                        Ã Â§Â³{info.grandTotal}
                       </span>
                     </div>
                   </div>
@@ -935,7 +939,7 @@ export default function AdminPage() {
                         <strong>Customer:</strong> {info.name}
                         {info.phone && (
                           <span style={{ marginLeft: '10px', fontWeight: 700, color: '#111827' }}>
-                            ðŸ“ž {info.phone}
+                            Ã°Å¸â€œÅ¾ {info.phone}
                           </span>
                         )}
                       </div>
@@ -1011,9 +1015,9 @@ export default function AdminPage() {
                               }}
                             >
                               <span>
-                                {i + 1}. {it.name} Ã— {qty}
+                                {i + 1}. {it.name} Ãƒâ€” {qty}
                               </span>
-                              <strong>à§³{unit * qty}</strong>
+                              <strong>Ã Â§Â³{unit * qty}</strong>
                             </div>
                           );
                         })}
@@ -1032,11 +1036,11 @@ export default function AdminPage() {
                         color: '#374151',
                       }}
                     >
-                      <span>Subtotal: <strong>à§³{info.subtotal}</strong></span>
-                      <span>Discount: <strong>à§³{info.discount}</strong></span>
-                      <span>Delivery: <strong>à§³{info.deliveryCharge}</strong></span>
+                      <span>Subtotal: <strong>Ã Â§Â³{info.subtotal}</strong></span>
+                      <span>Discount: <strong>Ã Â§Â³{info.discount}</strong></span>
+                      <span>Delivery: <strong>Ã Â§Â³{info.deliveryCharge}</strong></span>
                       <span style={{ color: '#14532D' }}>
-                        Grand Total: <strong>à§³{info.grandTotal}</strong>
+                        Grand Total: <strong>Ã Â§Â³{info.grandTotal}</strong>
                       </span>
                     </div>
                   </div>
@@ -1071,7 +1075,7 @@ export default function AdminPage() {
                         <option value="">-- Select Product to Add --</option>
                         {products.map((p) => (
                           <option key={p.id} value={p.id}>
-                            {p.name} â€” à§³{p.price}
+                            {p.name} Ã¢â‚¬â€ Ã Â§Â³{p.price}
                           </option>
                         ))}
                       </select>
@@ -1149,7 +1153,7 @@ export default function AdminPage() {
                           cursor: 'pointer',
                         }}
                       >
-                        âœ“ Accept
+                        Ã¢Å“â€œ Accept
                       </button>
                     )}
                     <button
@@ -1166,7 +1170,7 @@ export default function AdminPage() {
                         cursor: 'pointer',
                       }}
                     >
-                      âœ• Cancel
+                      Ã¢Å“â€¢ Cancel
                     </button>
                     <button
                       type="button"
@@ -1191,7 +1195,7 @@ export default function AdminPage() {
                         cursor: 'pointer',
                       }}
                     >
-                      ðŸšš Delivered
+                      Ã°Å¸Å¡Å¡ Delivered
                     </button>
 
                     <button
@@ -1232,7 +1236,7 @@ export default function AdminPage() {
                         cursor: 'pointer',
                       }}
                     >
-                      ðŸ–¨ï¸ Print Money Receipt
+                      Ã°Å¸â€“Â¨Ã¯Â¸Â Print Money Receipt
                     </button>
                   </div>
                 </div>
@@ -1344,15 +1348,15 @@ export default function AdminPage() {
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
                 <div style={{ background: '#f0fdf4', border: '1px solid #86efac', borderRadius: '10px', padding: '8px 12px' }}>
                   <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#14532D' }}>Product Price ({visibleSales.length})</div>
-                  <div style={{ fontSize: '1rem', fontWeight: 900, color: '#14532D' }}>à§³{summary.productPriceTotal}</div>
+                  <div style={{ fontSize: '1rem', fontWeight: 900, color: '#14532D' }}>Ã Â§Â³{summary.productPriceTotal}</div>
                 </div>
                 <div style={{ background: '#eff6ff', border: '1px solid #93c5fd', borderRadius: '10px', padding: '8px 12px' }}>
                   <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#1d4ed8' }}>Delivery Charge</div>
-                  <div style={{ fontSize: '1rem', fontWeight: 900, color: '#1d4ed8' }}>à§³{summary.deliveryChargeTotal}</div>
+                  <div style={{ fontSize: '1rem', fontWeight: 900, color: '#1d4ed8' }}>Ã Â§Â³{summary.deliveryChargeTotal}</div>
                 </div>
                 <div style={{ background: '#14532D', borderRadius: '10px', padding: '8px 14px', color: '#ffffff' }}>
                   <div style={{ fontSize: '0.74rem', fontWeight: 700, opacity: 0.9 }}>Total Sales</div>
-                  <div style={{ fontSize: '1.05rem', fontWeight: 900 }}>à§³{summary.grandTotal}</div>
+                  <div style={{ fontSize: '1.05rem', fontWeight: 900 }}>Ã Â§Â³{summary.grandTotal}</div>
                 </div>
               </div>
             </div>
@@ -1379,12 +1383,12 @@ export default function AdminPage() {
                         <span style={{ padding: '3px 10px', borderRadius: '999px', fontSize: '0.74rem', fontWeight: 700, background: '#ccfbf1', color: '#0f766e' }}>
                           DELIVERED
                         </span>
-                        <strong style={{ color: '#14532D' }}>à§³{info.grandTotal}</strong>
+                        <strong style={{ color: '#14532D' }}>Ã Â§Â³{info.grandTotal}</strong>
                       </div>
                     </div>
 
                     <div style={{ fontSize: '0.84rem', color: '#374151', marginBottom: '8px' }}>
-                      <strong>Customer:</strong> {info.name} {info.phone ? `(ðŸ“ž ${info.phone})` : ''} â€” {info.address}
+                      <strong>Customer:</strong> {info.name} {info.phone ? `(Ã°Å¸â€œÅ¾ ${info.phone})` : ''} Ã¢â‚¬â€ {info.address}
                     </div>
 
                     <div style={{ background: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: '8px', padding: '8px 10px', marginBottom: '8px', fontSize: '0.83rem' }}>
@@ -1394,18 +1398,18 @@ export default function AdminPage() {
                         const qty = Math.max(1, Number(it.qty || 1));
                         return (
                           <div key={idx} style={{ display: 'flex', justifyContent: 'space-between' }}>
-                            <span>{it.name} Ã— {qty}</span>
-                            <strong>à§³{unit * qty}</strong>
+                            <span>{it.name} Ãƒâ€” {qty}</span>
+                            <strong>Ã Â§Â³{unit * qty}</strong>
                           </div>
                         );
                       })}
                     </div>
 
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '14px', fontSize: '0.83rem', marginBottom: '10px', color: '#111827' }}>
-                      <span>Product Price: <strong>à§³{info.subtotal}</strong></span>
-                      <span style={{ color: '#1d4ed8' }}>Delivery Charge: <strong>à§³{info.deliveryCharge}</strong></span>
-                      <span>Discount: <strong>à§³{info.discount}</strong></span>
-                      <span style={{ color: '#14532D' }}>Total: <strong>à§³{info.grandTotal}</strong></span>
+                      <span>Product Price: <strong>Ã Â§Â³{info.subtotal}</strong></span>
+                      <span style={{ color: '#1d4ed8' }}>Delivery Charge: <strong>Ã Â§Â³{info.deliveryCharge}</strong></span>
+                      <span>Discount: <strong>Ã Â§Â³{info.discount}</strong></span>
+                      <span style={{ color: '#14532D' }}>Total: <strong>Ã Â§Â³{info.grandTotal}</strong></span>
                     </div>
 
                     <button
@@ -1416,7 +1420,7 @@ export default function AdminPage() {
                       }}
                       style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid #111827', background: '#111827', color: '#fff', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer' }}
                     >
-                      ðŸ–¨ï¸ Print Money Receipt
+                      Ã°Å¸â€“Â¨Ã¯Â¸Â Print Money Receipt
                     </button>
                   </div>
                 );
@@ -1711,15 +1715,15 @@ export default function AdminPage() {
                       </span>
                     </div>
                     <div style={{ fontSize: '0.84rem', color: '#15803D', fontWeight: 700 }}>
-                      à§³{finalPrice}{' '}
+                      Ã Â§Â³{finalPrice}{' '}
                       {disc > 0 && (
                         <span style={{ fontSize: '0.76rem', color: '#b91c1c' }}>
-                          (-{disc}% from à§³{p.price})
+                          (-{disc}% from Ã Â§Â³{p.price})
                         </span>
                       )}
                     </div>
                     <div style={{ fontSize: '0.75rem', color: '#374151', marginTop: '2px' }}>
-                      {p.categoryName ? `Category: ${p.categoryName} · ` : ''}
+                      {p.categoryName ? `Category: ${p.categoryName} Â· ` : ''}
                       Stock: <strong>{p.stock ?? p.quantity ?? 0}</strong>
                     </div>
                     {desc && (
@@ -1906,7 +1910,7 @@ export default function AdminPage() {
                 <div>
                   <div style={{ fontWeight: 700 }}>{c.name}</div>
                   <div style={{ fontSize: '0.78rem', color: '#6b7280' }}>
-                    Discount: {c.discount || 0}% Â· Priority: {c.priority ?? 999}
+                    Discount: {c.discount || 0}% Ã‚Â· Priority: {c.priority ?? 999}
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: '6px' }}>
@@ -2083,7 +2087,7 @@ export default function AdminPage() {
                 <div>
                   <div style={{ fontWeight: 700 }}>{b.title || b.id}</div>
                   <div style={{ fontSize: '0.78rem', color: '#6b7280' }}>
-                    {b.link || '/'} Â· Priority: {b.priority ?? 999}
+                    {b.link || '/'} Ã‚Â· Priority: {b.priority ?? 999}
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: '6px' }}>
@@ -2237,7 +2241,7 @@ export default function AdminPage() {
                     {a.name} {a.district ? `(${a.district})` : ''}
                   </div>
                   <div style={{ fontSize: '0.8rem', color: '#15803D' }}>
-                    Delivery Charge: à§³{a.charge ?? a.deliveryCharge ?? 0} Â· Priority: {a.priority ?? 999}
+                    Delivery Charge: Ã Â§Â³{a.charge ?? a.deliveryCharge ?? 0} Ã‚Â· Priority: {a.priority ?? 999}
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: '6px' }}>
@@ -2396,10 +2400,10 @@ export default function AdminPage() {
                         ? 'Free Delivery'
                         : cp.type === 'percent'
                         ? `${cp.value}% off products`
-                        : `à§³${cp.value} off products`}
+                        : `Ã Â§Â³${cp.value} off products`}
                     </span>
                     <div style={{ fontSize: '0.78rem', color: '#6b7280' }}>
-                      Min Order Amount (Product Subtotal): à§³{Number(cp.minOrderAmount || 0)}
+                      Min Order Amount (Product Subtotal): Ã Â§Â³{Number(cp.minOrderAmount || 0)}
                     </div>
                   </div>
                   <button
@@ -2477,7 +2481,7 @@ export default function AdminPage() {
                   fontWeight: 600,
                 }}
               >
-                âœ•
+                Ã¢Å“â€¢
               </button>
             </div>
 

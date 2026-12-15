@@ -1,60 +1,82 @@
 import { NextResponse } from 'next/server';
-import { db } from '@/lib/firebaseAdmin';
-import { uploadImageToSupabase, deleteImageFromSupabase } from '@/lib/uploadHelper';
+import { getAdminDb } from '@/lib/firebaseAdmin';
 
-export async function PUT(req, { params }) {
+export const runtime = 'nodejs';
+
+export async function PUT(request, context) {
   try {
-    const { id } = await params;
-    const formData = await req.formData();
-    const docRef = db.collection('products').doc(id);
-    const existingDoc = await docRef.get();
-
-    if (!existingDoc.exists) {
-      return NextResponse.json({ success: false, error: 'Product not found' }, { status: 404 });
+    const db = getAdminDb();
+    if (!db) {
+      return NextResponse.json(
+        { success: false, message: 'Database connection is not configured.' },
+        { status: 500 }
+      );
     }
 
-    const existingData = existingDoc.data();
-    let imageUrl = existingData.imageUrl;
-
-    const imageFile = formData.get('image');
-    if (imageFile && typeof imageFile !== 'string') {
-      await deleteImageFromSupabase(existingData.imageUrl);
-      imageUrl = await uploadImageToSupabase(imageFile, 'products');
+    const params = await context.params;
+    const id = String(params?.id || '').trim();
+    if (!id) {
+      return NextResponse.json(
+        { success: false, message: 'Product ID is required.' },
+        { status: 400 }
+      );
     }
 
-    const updatedData = {
-      name: formData.get('name') ?? existingData.name,
-      categoryId: formData.get('categoryId') ?? existingData.categoryId,
-      categoryName: formData.get('categoryName') ?? existingData.categoryName,
-      price: formData.has('price') ? Number(formData.get('price')) : existingData.price,
-      discount: formData.has('discount') ? Number(formData.get('discount')) : existingData.discount,
-      stock: formData.has('stock') ? Number(formData.get('stock')) : existingData.stock,
-      priority: formData.has('priority') ? Number(formData.get('priority')) : existingData.priority,
-      details: formData.get('details') ?? existingData.details,
-      imageUrl,
-      updatedAt: new Date().toISOString(),
-    };
+    const body = await request.json();
+    const updatePayload = { ...body };
+    delete updatePayload.id;
 
-    await docRef.update(updatedData);
-    return NextResponse.json({ success: true, data: { id, ...updatedData } });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    if ('price' in updatePayload) updatePayload.price = Number(updatePayload.price ?? 0);
+    if ('discount' in updatePayload) updatePayload.discount = Number(updatePayload.discount ?? 0);
+    if ('priority' in updatePayload) updatePayload.priority = Number(updatePayload.priority ?? 999);
+    if ('stock' in updatePayload || 'quantity' in updatePayload) {
+      const stockNum = Number(updatePayload.stock ?? updatePayload.quantity ?? 0);
+      updatePayload.stock = Number.isFinite(stockNum) ? stockNum : 0;
+      updatePayload.quantity = Number.isFinite(stockNum) ? stockNum : 0;
+    }
+    if ('description' in updatePayload) {
+      updatePayload.details = String(updatePayload.description || '');
+    }
+    updatePayload.updatedAt = new Date().toISOString();
+
+    await db.collection('products').doc(id).set(updatePayload, { merge: true });
+    return NextResponse.json({
+      success: true,
+      data: { id, ...updatePayload },
+    });
+  } catch (err) {
+    return NextResponse.json(
+      { success: false, message: err?.message || 'Failed to update product.' },
+      { status: 500 }
+    );
   }
 }
 
-export async function DELETE(req, { params }) {
+export async function DELETE(request, context) {
   try {
-    const { id } = await params;
-    const docRef = db.collection('products').doc(id);
-    const doc = await docRef.get();
-
-    if (doc.exists) {
-      await deleteImageFromSupabase(doc.data().imageUrl);
-      await docRef.delete();
+    const db = getAdminDb();
+    if (!db) {
+      return NextResponse.json(
+        { success: false, message: 'Database connection is not configured.' },
+        { status: 500 }
+      );
     }
 
-    return NextResponse.json({ success: true, message: 'Product deleted' });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    const params = await context.params;
+    const id = String(params?.id || '').trim();
+    if (!id) {
+      return NextResponse.json(
+        { success: false, message: 'Product ID is required.' },
+        { status: 400 }
+      );
+    }
+
+    await db.collection('products').doc(id).delete();
+    return NextResponse.json({ success: true, id });
+  } catch (err) {
+    return NextResponse.json(
+      { success: false, message: err?.message || 'Failed to delete product.' },
+      { status: 500 }
+    );
   }
 }
