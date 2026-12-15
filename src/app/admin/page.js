@@ -2119,7 +2119,7 @@ export default function AdminPage() {
                   <div>
                     <div style={{ fontWeight: 700 }}>{b.title || b.id}</div>
                     <div style={{ fontSize: '0.78rem', color: '#6b7280' }}>
-                      Link: <span style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{b.link || '/'} · Priority: {b.priority ?? 999}
+                      Link: <span style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{b.link || '/'}</span> · Priority: {b.priority ?? 999}
                     </div>
                   </div>
                 </div>
