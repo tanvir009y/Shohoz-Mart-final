@@ -27,6 +27,31 @@ function getSupabaseClient() {
   return cachedClient;
 }
 
+function resolveContentTypeAndExt(fileOrBuffer, fileName) {
+  const mime = typeof fileOrBuffer?.type === 'string' && fileOrBuffer.type.startsWith('image/')
+    ? fileOrBuffer.type
+    : '';
+
+  const extFromName = (String(fileName || '').match(/\.(jpe?g|png|webp|gif|avif)$/i)?.[1] || '').toLowerCase();
+  if (extFromName) {
+    const normExt = extFromName === 'jpg' ? 'jpeg' : extFromName;
+    return {
+      ext: extFromName === 'jpeg' ? 'jpg' : extFromName,
+      contentType: mime || `image/${normExt}`,
+    };
+  }
+
+  if (mime) {
+    const sub = mime.split('/')[1]?.toLowerCase() || 'jpeg';
+    return {
+      ext: sub === 'jpeg' ? 'jpg' : sub,
+      contentType: mime,
+    };
+  }
+
+  return { ext: 'jpg', contentType: 'image/jpeg' };
+}
+
 export async function uploadImageToSupabase(fileOrBuffer, folder = 'banners', fileName = null) {
   const supabase = getSupabaseClient();
   if (!supabase) {
@@ -39,12 +64,15 @@ export async function uploadImageToSupabase(fileOrBuffer, folder = 'banners', fi
     'shohoz-mart'
   ).replace(/^["']|["']$/g, '').trim();
 
-  const safeName = fileName || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+  const { ext, contentType } = resolveContentTypeAndExt(fileOrBuffer, fileName);
+  const safeName = fileName
+    ? fileName.replace(/[^a-zA-Z0-9._-]/g, '_')
+    : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
   const filePath = folder ? `${folder}/${safeName}` : safeName;
 
   const { error } = await supabase.storage.from(bucket).upload(filePath, fileOrBuffer, {
     upsert: true,
-    contentType: fileOrBuffer?.type || 'image/jpeg',
+    contentType,
   });
 
   if (error) throw error;
