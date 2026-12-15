@@ -1113,17 +1113,7 @@ export default function AdminPage() {
 
                       <button
                         type="button"
-                        onClick={() => setAddingItemOrderId(null)}
-                        style={{
-                          padding: '7px 10px',
-                          borderRadius: '8px',
-                          border: '1px solid #d1d5db',
-                          background: '#fff',
-                          fontSize: '0.82rem',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        Cancel
+                        onClick={() => ✕ Cancel
                       </button>
                     </div>
                   )}
@@ -1132,70 +1122,16 @@ export default function AdminPage() {
                     {statusVal !== 'accepted' && (
                       <button
                         type="button"
-                        onClick={() => {
-                          setOrders((prev) =>
-                            prev.map((item) =>
-                              String(item.id) === String(ord.id)
-                                ? { ...item, status: 'accepted' }
-                                : item
-                            )
-                          );
-                          handleOrderStatus(ord.id, 'accepted');
-                        }}
-                        style={{
-                          padding: '7px 12px',
-                          borderRadius: '8px',
-                          border: 'none',
-                          background: '#15803D',
-                          color: '#ffffff',
-                          fontWeight: 700,
-                          fontSize: '0.82rem',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        Ã¢Å“â€œ Accept
+                        onClick={() => ✓ Accept
                       </button>
                     )}
                     <button
                       type="button"
-                      onClick={() => handleOrderStatus(ord.id, 'cancelled')}
-                      style={{
-                        padding: '7px 12px',
-                        borderRadius: '8px',
-                        border: '1px solid #fca5a5',
-                        background: '#fef2f2',
-                        color: '#b91c1c',
-                        fontWeight: 700,
-                        fontSize: '0.82rem',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      Ã¢Å“â€¢ Cancel
+                      onClick={() => ✕ Cancel
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        setOrders((prev) =>
-                          prev.map((item) =>
-                            String(item.id) === String(ord.id)
-                              ? { ...item, status: 'delivered', deliveredAt: new Date().toISOString() }
-                              : item
-                          )
-                        );
-                        handleOrderStatus(ord.id, 'delivered');
-                      }}
-                      style={{
-                        padding: '7px 12px',
-                        borderRadius: '8px',
-                        border: 'none',
-                        background: '#0f766e',
-                        color: '#ffffff',
-                        fontWeight: 700,
-                        fontSize: '0.82rem',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      Ã°Å¸Å¡Å¡ Delivered
+                      onClick={() => Delivered
                     </button>
 
                     <button
@@ -1221,22 +1157,7 @@ export default function AdminPage() {
 
                     <button
                       type="button"
-                      onClick={() => {
-                        setReceiptOrder(ord);
-                        setReceiptModalOpen(true);
-                      }}
-                      style={{
-                        padding: '7px 12px',
-                        borderRadius: '8px',
-                        border: '1px solid #111827',
-                        background: '#111827',
-                        color: '#ffffff',
-                        fontWeight: 700,
-                        fontSize: '0.82rem',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      Ã°Å¸â€“Â¨Ã¯Â¸Â Print Money Receipt
+                      onClick={() => Print Money Receipt
                     </button>
                   </div>
                 </div>
@@ -1375,8 +1296,7 @@ export default function AdminPage() {
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
                       <div>
                         <strong style={{ color: '#14532D' }}>Order #{ord.invoiceNumber || ord.id}</strong>
-                        <span style={{ marginLeft: '8px', fontSize: '0.78rem', color: '#6b7280' }}>
-                          Delivered: {dt ? new Date(dt).toLocaleString() : ''}
+                        <span style={{ marginLeft: '8px', fontSize: '0.78rem', color: '#6b7280' }}> Delivered: {dt ? new Date(dt).toLocaleString() : ''}
                         </span>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -1414,13 +1334,7 @@ export default function AdminPage() {
 
                     <button
                       type="button"
-                      onClick={() => {
-                        setReceiptOrder(ord);
-                        setReceiptModalOpen(true);
-                      }}
-                      style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid #111827', background: '#111827', color: '#fff', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer' }}
-                    >
-                      Ã°Å¸â€“Â¨Ã¯Â¸Â Print Money Receipt
+                      onClick={() => Print Money Receipt
                     </button>
                   </div>
                 );
@@ -2817,8 +2731,7 @@ export default function AdminPage() {
                   fontWeight: 600,
                   cursor: 'pointer',
                 }}
-              >
-                Cancel
+              > ✕ Cancel
               </button>
               <button
                 type="submit"
