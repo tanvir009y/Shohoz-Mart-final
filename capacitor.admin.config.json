@@ -1,0 +1,9 @@
+{
+  "appId": "com.shohozmart.admin",
+  "appName": "Shohoz Mart Admin",
+  "webDir": "out",
+  "server": {
+    "url": "https://shohoz-mart-final-o66xigjqn-tt-d593.vercel.app/admin",
+    "cleartext": true
+  }
+}

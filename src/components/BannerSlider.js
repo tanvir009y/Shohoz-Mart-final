@@ -38,11 +38,16 @@ export default function BannerSlider({ banners = [] }) {
       >
         <div
           className="banner-track"
-          style={{ transform: `translateX(-${index * 100}%)` }}
+          style={{ transform: 	ranslateX(-%) }}
         >
           {sortedBanners.map((banner) => {
-            const href = banner.clickLink?.trim() || '#';
-            const isExternal = href.startsWith('http://') || href.startsWith('https://');
+            const rawHref = (banner.link || banner.clickLink || '').trim();
+            const isExternal = rawHref.startsWith('http://') || rawHref.startsWith('https://');
+            const href = !rawHref || rawHref === '#'
+              ? '/'
+              : isExternal || rawHref.startsWith('/')
+              ? rawHref
+              : /;
 
             return isExternal ? (
               <a
@@ -53,7 +58,7 @@ export default function BannerSlider({ banners = [] }) {
                 className="banner-slide"
               >
                 <img
-                  src={banner.imageUrl}
+                  src={banner.imageUrl || banner.image}
                   alt={banner.title || 'Shohoz Mart Offer'}
                   className="banner-img"
                 />
@@ -61,7 +66,7 @@ export default function BannerSlider({ banners = [] }) {
             ) : (
               <Link key={banner.id} href={href} className="banner-slide">
                 <img
-                  src={banner.imageUrl}
+                  src={banner.imageUrl || banner.image}
                   alt={banner.title || 'Shohoz Mart Offer'}
                   className="banner-img"
                 />
@@ -76,9 +81,9 @@ export default function BannerSlider({ banners = [] }) {
               <button
                 key={b.id}
                 type="button"
-                className={`banner-dot ${i === index ? 'active' : ''}`}
+                className={anner-dot }
                 onClick={() => setIndex(i)}
-                aria-label={`Banner ${i + 1}`}
+                aria-label={Banner }
               />
             ))}
           </div>

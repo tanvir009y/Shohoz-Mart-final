@@ -1,11 +1,34 @@
+export const dynamic = 'force-dynamic';
+export const runtime = 'nodejs';
+
 import { NextResponse } from 'next/server';
-import { db } from '@/lib/firebaseAdmin';
+import { getAdminDb } from '@/lib/firebaseAdmin';
 import { uploadImageToSupabase, deleteImageFromSupabase } from '@/lib/uploadHelper';
+
+async function parseBody(req) {
+  const ct = (req.headers.get('content-type') || '').toLowerCase();
+  if (ct.includes('multipart/form-data') || ct.includes('application/x-www-form-urlencoded')) {
+    const fd = await req.formData();
+    const obj = {};
+    for (const [k, v] of fd.entries()) {
+      obj[k] = v;
+    }
+    return { isFormData: true, data: obj };
+  }
+  const text = await req.text();
+  if (!text || !text.trim()) return { isFormData: false, data: {} };
+  return { isFormData: false, data: JSON.parse(text) };
+}
 
 export async function PUT(req, { params }) {
   try {
+    const db = getAdminDb();
+    if (!db) {
+      return NextResponse.json({ success: false, error: 'Database not configured' }, { status: 500 });
+    }
+
     const { id } = await params;
-    const formData = await req.formData();
+    const { isFormData, data: body } = await parseBody(req);
     const docRef = db.collection('categories').doc(id);
     const existingDoc = await docRef.get();
 
@@ -13,43 +36,56 @@ export async function PUT(req, { params }) {
       return NextResponse.json({ success: false, error: 'Category not found' }, { status: 404 });
     }
 
-    const existingData = existingDoc.data();
-    let imageUrl = existingData.imageUrl;
+    const existingData = existingDoc.data() || {};
+    let imageUrl = existingData.imageUrl ?? existingData.image ?? '';
 
-    const imageFile = formData.get('image');
-    if (imageFile && typeof imageFile !== 'string') {
+    if (isFormData && body.image && typeof body.image !== 'string') {
       await deleteImageFromSupabase(existingData.imageUrl);
-      imageUrl = await uploadImageToSupabase(imageFile, 'categories');
+      imageUrl = await uploadImageToSupabase(body.image, 'categories');
+    } else if (body.imageUrl !== undefined || body.image !== undefined) {
+      imageUrl = String(body.imageUrl ?? body.image ?? '').trim();
     }
 
+    const discountRaw = body.discount !== undefined ? Number(body.discount) : Number(existingData.discount ?? 0);
+    const priorityRaw = body.priority !== undefined ? Number(body.priority) : Number(existingData.priority ?? 999);
+
     const updatedData = {
-      name: formData.get('name') ?? existingData.name,
-      discount: formData.has('discount') ? Number(formData.get('discount')) : existingData.discount,
-      priority: formData.has('priority') ? Number(formData.get('priority')) : existingData.priority,
+      name: body.name !== undefined ? String(body.name).trim() : existingData.name,
+      discount: Number.isFinite(discountRaw) ? discountRaw : 0,
+      priority: Number.isFinite(priorityRaw) ? priorityRaw : 999,
       imageUrl,
+      image: imageUrl,
       updatedAt: new Date().toISOString(),
     };
 
-    await docRef.update(updatedData);
-    return NextResponse.json({ success: true, data: { id, ...updatedData } });
+    await docRef.set(updatedData, { merge: true });
+    return NextResponse.json({ success: true, data: { id, ...existingData, ...updatedData } });
   } catch (error) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to update category' }, { status: 500 });
   }
 }
 
 export async function DELETE(req, { params }) {
   try {
+    const db = getAdminDb();
+    if (!db) {
+      return NextResponse.json({ success: false, error: 'Database not configured' }, { status: 500 });
+    }
+
     const { id } = await params;
     const docRef = db.collection('categories').doc(id);
     const doc = await docRef.get();
 
     if (doc.exists) {
-      await deleteImageFromSupabase(doc.data().imageUrl);
+      const data = doc.data() || {};
+      if (data.imageUrl) {
+        await deleteImageFromSupabase(data.imageUrl);
+      }
       await docRef.delete();
     }
 
     return NextResponse.json({ success: true, message: 'Category deleted' });
   } catch (error) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to delete category' }, { status: 500 });
   }
 }

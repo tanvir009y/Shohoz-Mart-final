@@ -562,3 +562,14 @@ a {
   padding: 5px 6px !important;
   font-size: 0.72rem !important;
 }
+html,
+body {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.banner-section,
+.banner-viewport,
+.banner-slide {
+  max-width: 100%;
+}
