@@ -17,6 +17,42 @@ async function safeFetchJson(url, options = {}) {
   }
 }
 
+async function uploadDeviceImage(file) {
+  if (!file) return { success: false, message: 'No file selected' };
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('image', file);
+
+  const endpoints = ['/api/upload', '/api/upload-image', '/api/storage/upload'];
+  let lastError = 'Image upload endpoint not found. Paste Image URL instead.';
+
+  for (const ep of endpoints) {
+    try {
+      const res = await fetch(ep, { method: 'POST', body: formData });
+      const text = await res.text();
+      if (!text) continue;
+      const json = JSON.parse(text);
+      const url =
+        json?.url ||
+        json?.imageUrl ||
+        json?.publicUrl ||
+        json?.data?.url ||
+        json?.data?.imageUrl ||
+        '';
+      if (res.ok && (json?.success !== false) && url) {
+        return { success: true, url };
+      }
+      if (json?.message || json?.error) {
+        lastError = json.message || json.error;
+      }
+    } catch {
+      // try next endpoint
+    }
+  }
+
+  return { success: false, message: lastError };
+}
+
 export default function AdminPage() {
   const [activeTab, setActiveTab] = useState('orders');
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -36,8 +72,14 @@ export default function AdminPage() {
   const [salesFromDate, setSalesFromDate] = useState('');
   const [salesToDate, setSalesToDate] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
+  const [uploadingField, setUploadingField] = useState('');
 
-  // Add forms state for Products, Categories, Banners, Areas
+  // Quick inline category creator inside Products tab
+  const [showQuickCat, setShowQuickCat] = useState(false);
+  const [quickCatName, setQuickCatName] = useState('');
+  const [quickCatPriority, setQuickCatPriority] = useState('999');
+
+  // Add forms state (with Priority, Discount, Description, Category, Device Image)
   const [newProduct, setNewProduct] = useState({
     name: '',
     price: '',
@@ -45,22 +87,29 @@ export default function AdminPage() {
     priority: '999',
     categoryId: '',
     unit: '',
+    description: '',
     imageUrl: '',
   });
+
   const [newCategory, setNewCategory] = useState({
     name: '',
     discount: '0',
+    priority: '999',
     imageUrl: '',
   });
+
   const [newBanner, setNewBanner] = useState({
     title: '',
     link: '/',
+    priority: '999',
     imageUrl: '',
   });
+
   const [newArea, setNewArea] = useState({
     name: '',
     district: 'Dhaka',
     charge: '',
+    priority: '999',
   });
 
   // Side-slidable edit drawer state
@@ -194,11 +243,21 @@ export default function AdminPage() {
       }
     }
 
-    if (pRes?.success && Array.isArray(pRes.data)) setProducts(pRes.data);
-    if (cRes?.success && Array.isArray(cRes.data)) setCategories(cRes.data);
-    if (bRes?.success && Array.isArray(bRes.data)) setBanners(bRes.data);
-    if (aRes?.success && Array.isArray(aRes.data)) setAreas(aRes.data);
-    if (cpRes?.success && Array.isArray(cpRes.data)) setCoupons(cpRes.data);
+    if (pRes?.success && Array.isArray(pRes.data)) {
+      setProducts([...pRes.data].sort((a, b) => Number(a.priority ?? 999) - Number(b.priority ?? 999)));
+    }
+    if (cRes?.success && Array.isArray(cRes.data)) {
+      setCategories([...cRes.data].sort((a, b) => Number(a.priority ?? 999) - Number(b.priority ?? 999)));
+    }
+    if (bRes?.success && Array.isArray(bRes.data)) {
+      setBanners([...bRes.data].sort((a, b) => Number(a.priority ?? 999) - Number(b.priority ?? 999)));
+    }
+    if (aRes?.success && Array.isArray(aRes.data)) {
+      setAreas([...aRes.data].sort((a, b) => Number(a.priority ?? 999) - Number(b.priority ?? 999)));
+    }
+    if (cpRes?.success && Array.isArray(cpRes.data)) {
+      setCoupons(cpRes.data);
+    }
   }
 
   useEffect(() => {
@@ -371,6 +430,54 @@ export default function AdminPage() {
     }
   }
 
+  async function handleDeviceImagePick(e, targetKey, onSuccessUrl) {
+    const file = e?.target?.files?.[0];
+    if (!file) return;
+    setUploadingField(targetKey);
+    setStatusMsg('');
+    try {
+      const result = await uploadDeviceImage(file);
+      if (result.success && result.url) {
+        onSuccessUrl(result.url);
+        setStatusMsg('Image uploaded from device.');
+      } else {
+        setStatusMsg(result.message || 'Could not upload image.');
+      }
+    } finally {
+      setUploadingField('');
+      e.target.value = '';
+    }
+  }
+
+  async function handleQuickCategoryCreate(e) {
+    e.preventDefault();
+    if (!quickCatName.trim()) return;
+    setStatusMsg('');
+    const res = await safeFetchJson('/api/categories', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: quickCatName.trim(),
+        discount: 0,
+        priority: Number(quickCatPriority || 999),
+        imageUrl: '',
+      }),
+    });
+    if (res?.success) {
+      const createdId = res?.data?.id || res?.id || '';
+      setQuickCatName('');
+      setQuickCatPriority('999');
+      setShowQuickCat(false);
+      await loadAllData();
+      if (createdId) {
+        setNewProduct((prev) => ({ ...prev, categoryId: createdId }));
+      }
+      setStatusMsg('New category added and selected.');
+    } else {
+      setStatusMsg(res?.error || res?.message || 'Failed to add category.');
+    }
+  }
+
   async function handleCreateItem(type, payload, resetFn) {
     setStatusMsg('');
     const endpointMap = {
@@ -457,7 +564,12 @@ export default function AdminPage() {
     setSlideEdit({
       open: true,
       type,
-      data: { ...item },
+      data: {
+        ...item,
+        priority: Number(item?.priority ?? 999),
+        discount: Number(item?.discount ?? 0),
+        description: item?.description ?? item?.details ?? '',
+      },
     });
   }
 
@@ -477,10 +589,27 @@ export default function AdminPage() {
       area: `/api/areas/${data.id}`,
     };
 
+    const payload = {
+      ...data,
+      priority: Number(data.priority ?? 999),
+      ...(type === 'product'
+        ? {
+            discount: Number(data.discount ?? 0),
+            description: data.description || '',
+            details: data.description || '',
+          }
+        : {}),
+      ...(type === 'category'
+        ? {
+            discount: Number(data.discount ?? 0),
+          }
+        : {}),
+    };
+
     const res = await safeFetchJson(endpointMap[type], {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
+      body: JSON.stringify(payload),
     });
 
     if (res?.success) {
@@ -1306,12 +1435,14 @@ export default function AdminPage() {
         );
       })()}
 
-      {/* Products Tab with Add, Delete & Side-Slidable Edit */}
+      {/* Products Tab */}
       {activeTab === 'products' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <form
             onSubmit={(e) => {
               e.preventDefault();
+              const chosenCat = categories.find((c) => String(c.id) === String(newProduct.categoryId));
+              const descText = newProduct.description.trim();
               handleCreateItem(
                 'product',
                 {
@@ -1320,7 +1451,10 @@ export default function AdminPage() {
                   discount: Number(newProduct.discount || 0),
                   priority: Number(newProduct.priority || 999),
                   categoryId: newProduct.categoryId || '',
+                  categoryName: chosenCat?.name || '',
                   unit: newProduct.unit.trim(),
+                  description: descText,
+                  details: descText,
                   imageUrl: newProduct.imageUrl.trim(),
                 },
                 () =>
@@ -1331,6 +1465,7 @@ export default function AdminPage() {
                     priority: '999',
                     categoryId: '',
                     unit: '',
+                    description: '',
                     imageUrl: '',
                   })
               );
@@ -1341,7 +1476,7 @@ export default function AdminPage() {
               padding: '14px',
               background: '#ffffff',
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(165px, 1fr))',
               gap: '10px',
               alignItems: 'end',
             }}
@@ -1357,6 +1492,7 @@ export default function AdminPage() {
                 style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
               />
             </div>
+
             <div>
               <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Price (Tk)</label>
               <input
@@ -1369,8 +1505,39 @@ export default function AdminPage() {
                 style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
               />
             </div>
+
             <div>
-              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Category</label>
+              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Discount (%)</label>
+              <input
+                type="number"
+                min="0"
+                max="100"
+                placeholder="0"
+                value={newProduct.discount}
+                onChange={(e) => setNewProduct({ ...newProduct, discount: e.target.value })}
+                style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
+              />
+            </div>
+
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                <label style={{ fontSize: '0.78rem', fontWeight: 700 }}>Category</label>
+                <button
+                  type="button"
+                  onClick={() => setShowQuickCat((v) => !v)}
+                  style={{
+                    border: 'none',
+                    background: 'transparent',
+                    color: '#14532D',
+                    fontWeight: 700,
+                    fontSize: '0.74rem',
+                    cursor: 'pointer',
+                    padding: 0,
+                  }}
+                >
+                  {showQuickCat ? 'Close' : '+ New Cat'}
+                </button>
+              </div>
               <select
                 value={newProduct.categoryId}
                 onChange={(e) => setNewProduct({ ...newProduct, categoryId: e.target.value })}
@@ -1382,16 +1549,80 @@ export default function AdminPage() {
                 ))}
               </select>
             </div>
+
             <div>
-              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Image URL</label>
+              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Priority</label>
               <input
-                type="text"
-                placeholder="https://..."
-                value={newProduct.imageUrl}
-                onChange={(e) => setNewProduct({ ...newProduct, imageUrl: e.target.value })}
+                type="number"
+                placeholder="999"
+                value={newProduct.priority}
+                onChange={(e) => setNewProduct({ ...newProduct, priority: e.target.value })}
                 style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
               />
             </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Unit / Pack</label>
+              <input
+                type="text"
+                placeholder="e.g. 5kg, 1L, pcs"
+                value={newProduct.unit}
+                onChange={(e) => setNewProduct({ ...newProduct, unit: e.target.value })}
+                style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
+              />
+            </div>
+
+            <div style={{ gridColumn: 'span 2' }}>
+              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Product Description</label>
+              <input
+                type="text"
+                placeholder="Write product details / description..."
+                value={newProduct.description}
+                onChange={(e) => setNewProduct({ ...newProduct, description: e.target.value })}
+                style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
+              />
+            </div>
+
+            <div style={{ gridColumn: 'span 2' }}>
+              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>
+                Image (Upload from Device or URL)
+              </label>
+              <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                <input
+                  type="text"
+                  placeholder="https://... or upload from device"
+                  value={newProduct.imageUrl}
+                  onChange={(e) => setNewProduct({ ...newProduct, imageUrl: e.target.value })}
+                  style={{ flex: 1, padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
+                />
+                <label
+                  style={{
+                    padding: '8px 10px',
+                    borderRadius: '8px',
+                    border: '1px solid #14532D',
+                    background: '#f0fdf4',
+                    color: '#14532D',
+                    fontWeight: 700,
+                    fontSize: '0.78rem',
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {uploadingField === 'newProduct' ? 'Uploading...' : '📁 Device'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    style={{ display: 'none' }}
+                    onChange={(e) =>
+                      handleDeviceImagePick(e, 'newProduct', (url) =>
+                        setNewProduct((prev) => ({ ...prev, imageUrl: url }))
+                      )
+                    }
+                  />
+                </label>
+              </div>
+            </div>
+
             <button
               type="submit"
               style={{
@@ -1406,67 +1637,142 @@ export default function AdminPage() {
             >
               + Add Product
             </button>
-          </form>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '10px' }}>
-            {products.map((p) => (
+            {showQuickCat && (
               <div
-                key={p.id}
                 style={{
-                  border: '1px solid #e5e7eb',
+                  gridColumn: '1 / -1',
+                  background: '#f0fdf4',
+                  border: '1px solid #86efac',
                   borderRadius: '10px',
                   padding: '10px',
-                  background: '#fff',
                   display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
                   gap: '8px',
+                  alignItems: 'center',
                 }}
               >
-                <div>
-                  <div style={{ fontWeight: 700 }}>{p.name}</div>
-                  <div style={{ fontSize: '0.84rem', color: '#15803D' }}>৳{p.price}</div>
-                </div>
-                <div style={{ display: 'flex', gap: '6px' }}>
-                  <button
-                    type="button"
-                    onClick={() => openSlideEditor('product', p)}
-                    style={{
-                      flex: 1,
-                      padding: '6px 10px',
-                      borderRadius: '8px',
-                      border: '1px solid #14532D',
-                      background: '#f0fdf4',
-                      color: '#14532D',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteItem('product', p.id, p.name)}
-                    style={{
-                      padding: '6px 10px',
-                      borderRadius: '8px',
-                      border: '1px solid #fca5a5',
-                      background: '#fef2f2',
-                      color: '#b91c1c',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Delete
-                  </button>
-                </div>
+                <strong style={{ fontSize: '0.8rem', color: '#14532D' }}>Quick Add Category:</strong>
+                <input
+                  type="text"
+                  placeholder="Category name"
+                  value={quickCatName}
+                  onChange={(e) => setQuickCatName(e.target.value)}
+                  style={{ padding: '6px 9px', borderRadius: '7px', border: '1px solid #cbd5e1', background: '#fff' }}
+                />
+                <input
+                  type="number"
+                  placeholder="Priority (999)"
+                  value={quickCatPriority}
+                  onChange={(e) => setQuickCatPriority(e.target.value)}
+                  style={{ width: '110px', padding: '6px 9px', borderRadius: '7px', border: '1px solid #cbd5e1', background: '#fff' }}
+                />
+                <button
+                  type="button"
+                  onClick={handleQuickCategoryCreate}
+                  style={{
+                    padding: '6px 12px',
+                    borderRadius: '7px',
+                    border: 'none',
+                    background: '#14532D',
+                    color: '#fff',
+                    fontWeight: 700,
+                    fontSize: '0.8rem',
+                    cursor: 'pointer',
+                  }}
+                >
+                  Save Category
+                </button>
               </div>
-            ))}
+            )}
+          </form>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(235px, 1fr))', gap: '10px' }}>
+            {products.map((p) => {
+              const disc = Number(p.discount || 0);
+              const finalPrice = disc > 0 ? Math.max(0, Math.round(Number(p.price || 0) - (Number(p.price || 0) * disc) / 100)) : Number(p.price || 0);
+              const desc = p.description || p.details || '';
+              return (
+                <div
+                  key={p.id}
+                  style={{
+                    border: '1px solid #e5e7eb',
+                    borderRadius: '10px',
+                    padding: '10px',
+                    background: '#fff',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                    gap: '8px',
+                  }}
+                >
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                      <div style={{ fontWeight: 700 }}>{p.name}</div>
+                      <span style={{ fontSize: '0.72rem', color: '#6b7280', fontWeight: 700 }}>
+                        P: {p.priority ?? 999}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '0.84rem', color: '#15803D', fontWeight: 700 }}>
+                      ৳{finalPrice}{' '}
+                      {disc > 0 && (
+                        <span style={{ fontSize: '0.76rem', color: '#b91c1c' }}>
+                          (-{disc}% from ৳{p.price})
+                        </span>
+                      )}
+                    </div>
+                    {p.categoryName && (
+                      <div style={{ fontSize: '0.75rem', color: '#374151', marginTop: '2px' }}>
+                        Category: {p.categoryName}
+                      </div>
+                    )}
+                    {desc && (
+                      <div style={{ fontSize: '0.76rem', color: '#6b7280', marginTop: '4px' }}>
+                        {desc}
+                      </div>
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', gap: '6px' }}>
+                    <button
+                      type="button"
+                      onClick={() => openSlideEditor('product', p)}
+                      style={{
+                        flex: 1,
+                        padding: '6px 10px',
+                        borderRadius: '8px',
+                        border: '1px solid #14532D',
+                        background: '#f0fdf4',
+                        color: '#14532D',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteItem('product', p.id, p.name)}
+                      style={{
+                        padding: '6px 10px',
+                        borderRadius: '8px',
+                        border: '1px solid #fca5a5',
+                        background: '#fef2f2',
+                        color: '#b91c1c',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
 
-      {/* Categories Tab with Add, Delete & Side-Slidable Edit */}
+      {/* Categories Tab */}
       {activeTab === 'categories' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <form
@@ -1477,9 +1783,10 @@ export default function AdminPage() {
                 {
                   name: newCategory.name.trim(),
                   discount: Number(newCategory.discount || 0),
+                  priority: Number(newCategory.priority || 999),
                   imageUrl: newCategory.imageUrl.trim(),
                 },
-                () => setNewCategory({ name: '', discount: '0', imageUrl: '' })
+                () => setNewCategory({ name: '', discount: '0', priority: '999', imageUrl: '' })
               );
             }}
             style={{
@@ -1504,6 +1811,7 @@ export default function AdminPage() {
                 style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
               />
             </div>
+
             <div>
               <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Discount (%)</label>
               <input
@@ -1516,16 +1824,56 @@ export default function AdminPage() {
                 style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
               />
             </div>
+
             <div>
-              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Image URL</label>
+              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Priority</label>
               <input
-                type="text"
-                placeholder="https://..."
-                value={newCategory.imageUrl}
-                onChange={(e) => setNewCategory({ ...newCategory, imageUrl: e.target.value })}
+                type="number"
+                placeholder="999"
+                value={newCategory.priority}
+                onChange={(e) => setNewCategory({ ...newCategory, priority: e.target.value })}
                 style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
               />
             </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Image (Device / URL)</label>
+              <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                <input
+                  type="text"
+                  placeholder="https://..."
+                  value={newCategory.imageUrl}
+                  onChange={(e) => setNewCategory({ ...newCategory, imageUrl: e.target.value })}
+                  style={{ flex: 1, padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
+                />
+                <label
+                  style={{
+                    padding: '8px 10px',
+                    borderRadius: '8px',
+                    border: '1px solid #14532D',
+                    background: '#f0fdf4',
+                    color: '#14532D',
+                    fontWeight: 700,
+                    fontSize: '0.78rem',
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {uploadingField === 'newCategory' ? 'Uploading...' : '📁 Device'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    style={{ display: 'none' }}
+                    onChange={(e) =>
+                      handleDeviceImagePick(e, 'newCategory', (url) =>
+                        setNewCategory((prev) => ({ ...prev, imageUrl: url }))
+                      )
+                    }
+                  />
+                </label>
+              </div>
+            </div>
+
             <button
               type="submit"
               style={{
@@ -1559,7 +1907,9 @@ export default function AdminPage() {
               >
                 <div>
                   <div style={{ fontWeight: 700 }}>{c.name}</div>
-                  <div style={{ fontSize: '0.78rem', color: '#6b7280' }}>Discount: {c.discount || 0}%</div>
+                  <div style={{ fontSize: '0.78rem', color: '#6b7280' }}>
+                    Discount: {c.discount || 0}% · Priority: {c.priority ?? 999}
+                  </div>
                 </div>
                 <div style={{ display: 'flex', gap: '6px' }}>
                   <button
@@ -1599,7 +1949,7 @@ export default function AdminPage() {
         </div>
       )}
 
-      {/* Banners Tab with Add, Delete & Side-Slidable Edit */}
+      {/* Banners Tab */}
       {activeTab === 'banners' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <form
@@ -1610,9 +1960,10 @@ export default function AdminPage() {
                 {
                   title: newBanner.title.trim(),
                   link: newBanner.link.trim() || '/',
+                  priority: Number(newBanner.priority || 999),
                   imageUrl: newBanner.imageUrl.trim(),
                 },
-                () => setNewBanner({ title: '', link: '/', imageUrl: '' })
+                () => setNewBanner({ title: '', link: '/', priority: '999', imageUrl: '' })
               );
             }}
             style={{
@@ -1637,6 +1988,7 @@ export default function AdminPage() {
                 style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
               />
             </div>
+
             <div>
               <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Click Link</label>
               <input
@@ -1647,16 +1999,56 @@ export default function AdminPage() {
                 style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
               />
             </div>
+
             <div>
-              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Image URL</label>
+              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Priority</label>
               <input
-                type="text"
-                placeholder="https://..."
-                value={newBanner.imageUrl}
-                onChange={(e) => setNewBanner({ ...newBanner, imageUrl: e.target.value })}
+                type="number"
+                placeholder="999"
+                value={newBanner.priority}
+                onChange={(e) => setNewBanner({ ...newBanner, priority: e.target.value })}
                 style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
               />
             </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Image (Device / URL)</label>
+              <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                <input
+                  type="text"
+                  placeholder="https://..."
+                  value={newBanner.imageUrl}
+                  onChange={(e) => setNewBanner({ ...newBanner, imageUrl: e.target.value })}
+                  style={{ flex: 1, padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
+                />
+                <label
+                  style={{
+                    padding: '8px 10px',
+                    borderRadius: '8px',
+                    border: '1px solid #14532D',
+                    background: '#f0fdf4',
+                    color: '#14532D',
+                    fontWeight: 700,
+                    fontSize: '0.78rem',
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {uploadingField === 'newBanner' ? 'Uploading...' : '📁 Device'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    style={{ display: 'none' }}
+                    onChange={(e) =>
+                      handleDeviceImagePick(e, 'newBanner', (url) =>
+                        setNewBanner((prev) => ({ ...prev, imageUrl: url }))
+                      )
+                    }
+                  />
+                </label>
+              </div>
+            </div>
+
             <button
               type="submit"
               style={{
@@ -1690,7 +2082,9 @@ export default function AdminPage() {
               >
                 <div>
                   <div style={{ fontWeight: 700 }}>{b.title || b.id}</div>
-                  <div style={{ fontSize: '0.78rem', color: '#6b7280' }}>{b.link || '/'}</div>
+                  <div style={{ fontSize: '0.78rem', color: '#6b7280' }}>
+                    {b.link || '/'} · Priority: {b.priority ?? 999}
+                  </div>
                 </div>
                 <div style={{ display: 'flex', gap: '6px' }}>
                   <button
@@ -1730,7 +2124,7 @@ export default function AdminPage() {
         </div>
       )}
 
-      {/* Areas Tab with Add, Delete & Side-Slidable Edit */}
+      {/* Areas Tab */}
       {activeTab === 'areas' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <form
@@ -1744,8 +2138,9 @@ export default function AdminPage() {
                   district: newArea.district.trim() || 'Dhaka',
                   charge: chargeNum,
                   deliveryCharge: chargeNum,
+                  priority: Number(newArea.priority || 999),
                 },
-                () => setNewArea({ name: '', district: 'Dhaka', charge: '' })
+                () => setNewArea({ name: '', district: 'Dhaka', charge: '', priority: '999' })
               );
             }}
             style={{
@@ -1754,7 +2149,7 @@ export default function AdminPage() {
               padding: '14px',
               background: '#ffffff',
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
               gap: '10px',
               alignItems: 'end',
             }}
@@ -1770,6 +2165,7 @@ export default function AdminPage() {
                 style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
               />
             </div>
+
             <div>
               <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>District</label>
               <input
@@ -1780,6 +2176,7 @@ export default function AdminPage() {
                 style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
               />
             </div>
+
             <div>
               <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Delivery Charge (Tk)</label>
               <input
@@ -1792,6 +2189,18 @@ export default function AdminPage() {
                 style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
               />
             </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Priority</label>
+              <input
+                type="number"
+                placeholder="999"
+                value={newArea.priority}
+                onChange={(e) => setNewArea({ ...newArea, priority: e.target.value })}
+                style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
+              />
+            </div>
+
             <button
               type="submit"
               style={{
@@ -1828,7 +2237,7 @@ export default function AdminPage() {
                     {a.name} {a.district ? `(${a.district})` : ''}
                   </div>
                   <div style={{ fontSize: '0.8rem', color: '#15803D' }}>
-                    Delivery Charge: ৳{a.charge ?? a.deliveryCharge ?? 0}
+                    Delivery Charge: ৳{a.charge ?? a.deliveryCharge ?? 0} · Priority: {a.priority ?? 999}
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: '6px' }}>
@@ -2100,6 +2509,45 @@ export default function AdminPage() {
                   />
                 </div>
                 <div>
+                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600 }}>Discount (%)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    value={slideEdit.data.discount ?? 0}
+                    onChange={(e) =>
+                      setSlideEdit({
+                        ...slideEdit,
+                        data: { ...slideEdit.data, discount: Number(e.target.value) },
+                      })
+                    }
+                    style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600 }}>Category</label>
+                  <select
+                    value={slideEdit.data.categoryId || ''}
+                    onChange={(e) => {
+                      const cat = categories.find((c) => String(c.id) === String(e.target.value));
+                      setSlideEdit({
+                        ...slideEdit,
+                        data: {
+                          ...slideEdit.data,
+                          categoryId: e.target.value,
+                          categoryName: cat?.name || '',
+                        },
+                      });
+                    }}
+                    style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db', background: '#fff' }}
+                  >
+                    <option value="">-- Select Category --</option>
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id}>{c.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
                   <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600 }}>Priority</label>
                   <input
                     type="number"
@@ -2108,6 +2556,20 @@ export default function AdminPage() {
                       setSlideEdit({
                         ...slideEdit,
                         data: { ...slideEdit.data, priority: Number(e.target.value) },
+                      })
+                    }
+                    style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600 }}>Description</label>
+                  <textarea
+                    rows={3}
+                    value={slideEdit.data.description || ''}
+                    onChange={(e) =>
+                      setSlideEdit({
+                        ...slideEdit,
+                        data: { ...slideEdit.data, description: e.target.value },
                       })
                     }
                     style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
@@ -2143,6 +2605,20 @@ export default function AdminPage() {
                     style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
                   />
                 </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600 }}>Priority</label>
+                  <input
+                    type="number"
+                    value={slideEdit.data.priority ?? 999}
+                    onChange={(e) =>
+                      setSlideEdit({
+                        ...slideEdit,
+                        data: { ...slideEdit.data, priority: Number(e.target.value) },
+                      })
+                    }
+                    style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
+                  />
+                </div>
               </>
             )}
 
@@ -2166,6 +2642,20 @@ export default function AdminPage() {
                     value={slideEdit.data.link || ''}
                     onChange={(e) =>
                       setSlideEdit({ ...slideEdit, data: { ...slideEdit.data, link: e.target.value } })
+                    }
+                    style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600 }}>Priority</label>
+                  <input
+                    type="number"
+                    value={slideEdit.data.priority ?? 999}
+                    onChange={(e) =>
+                      setSlideEdit({
+                        ...slideEdit,
+                        data: { ...slideEdit.data, priority: Number(e.target.value) },
+                      })
                     }
                     style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
                   />
@@ -2212,6 +2702,20 @@ export default function AdminPage() {
                           charge: Number(e.target.value),
                           deliveryCharge: Number(e.target.value),
                         },
+                      })
+                    }
+                    style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600 }}>Priority</label>
+                  <input
+                    type="number"
+                    value={slideEdit.data.priority ?? 999}
+                    onChange={(e) =>
+                      setSlideEdit({
+                        ...slideEdit,
+                        data: { ...slideEdit.data, priority: Number(e.target.value) },
                       })
                     }
                     style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
