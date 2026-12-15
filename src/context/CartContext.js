@@ -149,7 +149,7 @@ export function CartProvider({ children }) {
 const [items, setItems] = useState([]);
 const [hydrated, setHydrated] = useState(false);
 const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-const [district, setDistrict] = useState('Mymensingh');
+const [district, setDistrict] = useState('Dhaka');
 const [selectedAreaId, setSelectedAreaId] = useState('');
 const [appliedCoupon, setAppliedCoupon] = useState(null);
 const [orderHistory, setOrderHistory] = useState([]);

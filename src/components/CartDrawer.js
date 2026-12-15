@@ -67,15 +67,32 @@ export default function CartDrawer() {
     );
   }, [isDrawerOpen]);
 
-  // Filter areas matching selected district (if areas have district field, match case-insensitively; otherwise show all)
+  const availableDistricts = useMemo(() => {
+    const set = new Set(DISTRICTS);
+    for (const a of areas) {
+      const d = String(a?.district || '').trim();
+      if (d) set.add(d);
+    }
+    return Array.from(set);
+  }, [areas]);
+
+  useEffect(() => {
+    if (!district && availableDistricts.length > 0) {
+      setDistrict(availableDistricts[0]);
+    }
+  }, [district, availableDistricts, setDistrict]);
+
+  // Filter areas matching selected district (case-insensitive, trimmed)
   const filteredAreas = useMemo(() => {
-    const hasDistrictTag = areas.some((a) => a.district && String(a.district).trim());
-    if (!hasDistrictTag) return areas;
-    return areas.filter(
+    const target = String(district || '').trim().toLowerCase();
+    const hasDistrictTag = areas.some((a) => a?.district && String(a.district).trim());
+    if (!hasDistrictTag || !target) return areas;
+    const matched = areas.filter(
       (a) =>
-        !a.district ||
-        String(a.district).trim().toLowerCase() === String(district).trim().toLowerCase()
+        !a?.district ||
+        String(a.district).trim().toLowerCase() === target
     );
+    return matched.length > 0 ? matched : areas;
   }, [areas, district]);
 
   const selectedArea = useMemo(
@@ -484,7 +501,7 @@ export default function CartDrawer() {
                   background: '#fff',
                 }}
               >
-                {DISTRICTS.map((d) => (
+                {availableDistricts.map((d) => (
                   <option key={d} value={d}>
                     {d}
                   </option>
