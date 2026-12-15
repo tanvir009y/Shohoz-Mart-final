@@ -17,40 +17,30 @@ async function safeFetchJson(url, options = {}) {
   }
 }
 
-async function uploadDeviceImage(file) {
-  if (!file) return { success: false, message: 'No file selected' };
+async function uploadPicFromDevice(file, folder = 'uploads') {
+  if (!file) return { success: false, message: 'No picture selected.' };
   const formData = new FormData();
   formData.append('file', file);
-  formData.append('image', file);
+  formData.append('folder', folder);
 
-  const endpoints = ['/api/upload', '/api/upload-image', '/api/storage/upload'];
-  let lastError = 'Image upload endpoint not found. Paste Image URL instead.';
-
-  for (const ep of endpoints) {
-    try {
-      const res = await fetch(ep, { method: 'POST', body: formData });
-      const text = await res.text();
-      if (!text) continue;
-      const json = JSON.parse(text);
-      const url =
-        json?.url ||
-        json?.imageUrl ||
-        json?.publicUrl ||
-        json?.data?.url ||
-        json?.data?.imageUrl ||
-        '';
-      if (res.ok && (json?.success !== false) && url) {
-        return { success: true, url };
-      }
-      if (json?.message || json?.error) {
-        lastError = json.message || json.error;
-      }
-    } catch {
-      // try next endpoint
+  try {
+    const res = await fetch('/api/upload', {
+      method: 'POST',
+      body: formData,
+    });
+    const text = await res.text();
+    const json = text ? JSON.parse(text) : {};
+    const url = json?.url || json?.imageUrl || '';
+    if (res.ok && json?.success !== false && url) {
+      return { success: true, url };
     }
+    return {
+      success: false,
+      message: json?.error || json?.message || `Upload failed (${res.status})`,
+    };
+  } catch (err) {
+    return { success: false, message: err?.message || 'Network error during upload.' };
   }
-
-  return { success: false, message: lastError };
 }
 
 export default function AdminPage() {
@@ -72,20 +62,20 @@ export default function AdminPage() {
   const [salesFromDate, setSalesFromDate] = useState('');
   const [salesToDate, setSalesToDate] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
-  const [uploadingField, setUploadingField] = useState('');
+  const [uploadingKey, setUploadingKey] = useState('');
 
-  // Quick inline category creator inside Products tab
+  // Quick category add inside Product Add form
   const [showQuickCat, setShowQuickCat] = useState(false);
   const [quickCatName, setQuickCatName] = useState('');
   const [quickCatPriority, setQuickCatPriority] = useState('999');
 
-  // Add forms state (with Priority, Discount, Description, Category, Device Image)
+  // Add form states (Device pic upload only, no manual URL box)
   const [newProduct, setNewProduct] = useState({
     name: '',
     price: '',
     discount: '0',
-    priority: '999',
     categoryId: '',
+    priority: '999',
     unit: '',
     description: '',
     imageUrl: '',
@@ -430,21 +420,21 @@ export default function AdminPage() {
     }
   }
 
-  async function handleDeviceImagePick(e, targetKey, onSuccessUrl) {
+  async function handleDevicePicChange(e, key, folder, onUploaded) {
     const file = e?.target?.files?.[0];
     if (!file) return;
-    setUploadingField(targetKey);
+    setUploadingKey(key);
     setStatusMsg('');
     try {
-      const result = await uploadDeviceImage(file);
+      const result = await uploadPicFromDevice(file, folder);
       if (result.success && result.url) {
-        onSuccessUrl(result.url);
-        setStatusMsg('Image uploaded from device.');
+        onUploaded(result.url, file.name);
+        setStatusMsg(`Uploaded "${file.name}" from device.`);
       } else {
-        setStatusMsg(result.message || 'Could not upload image.');
+        setStatusMsg(result.message || 'Failed to upload picture from device.');
       }
     } finally {
-      setUploadingField('');
+      setUploadingKey('');
       e.target.value = '';
     }
   }
@@ -472,7 +462,7 @@ export default function AdminPage() {
       if (createdId) {
         setNewProduct((prev) => ({ ...prev, categoryId: createdId }));
       }
-      setStatusMsg('New category added and selected.');
+      setStatusMsg('Category added and selected.');
     } else {
       setStatusMsg(res?.error || res?.message || 'Failed to add category.');
     }
@@ -1435,7 +1425,7 @@ export default function AdminPage() {
         );
       })()}
 
-      {/* Products Tab */}
+      {/* Products Tab (Upload Pic from Device only) */}
       {activeTab === 'products' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <form
@@ -1449,9 +1439,9 @@ export default function AdminPage() {
                   name: newProduct.name.trim(),
                   price: Number(newProduct.price || 0),
                   discount: Number(newProduct.discount || 0),
-                  priority: Number(newProduct.priority || 999),
                   categoryId: newProduct.categoryId || '',
                   categoryName: chosenCat?.name || '',
+                  priority: Number(newProduct.priority || 999),
                   unit: newProduct.unit.trim(),
                   description: descText,
                   details: descText,
@@ -1462,8 +1452,8 @@ export default function AdminPage() {
                     name: '',
                     price: '',
                     discount: '0',
-                    priority: '999',
                     categoryId: '',
+                    priority: '999',
                     unit: '',
                     description: '',
                     imageUrl: '',
@@ -1482,11 +1472,11 @@ export default function AdminPage() {
             }}
           >
             <div>
-              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Product Name</label>
+              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Name</label>
               <input
                 type="text"
                 required
-                placeholder="e.g. Miniket Rice 5kg"
+                placeholder="Product name"
                 value={newProduct.name}
                 onChange={(e) => setNewProduct({ ...newProduct, name: e.target.value })}
                 style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
@@ -1499,7 +1489,7 @@ export default function AdminPage() {
                 type="number"
                 required
                 min="0"
-                placeholder="350"
+                placeholder="0"
                 value={newProduct.price}
                 onChange={(e) => setNewProduct({ ...newProduct, price: e.target.value })}
                 style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
@@ -1535,7 +1525,7 @@ export default function AdminPage() {
                     padding: 0,
                   }}
                 >
-                  {showQuickCat ? 'Close' : '+ New Cat'}
+                  {showQuickCat ? 'Close' : '+ New'}
                 </button>
               </div>
               <select
@@ -1562,10 +1552,10 @@ export default function AdminPage() {
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Unit / Pack</label>
+              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Unit</label>
               <input
                 type="text"
-                placeholder="e.g. 5kg, 1L, pcs"
+                placeholder="e.g. 1kg, 500ml"
                 value={newProduct.unit}
                 onChange={(e) => setNewProduct({ ...newProduct, unit: e.target.value })}
                 style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
@@ -1573,58 +1563,59 @@ export default function AdminPage() {
             </div>
 
             <div style={{ gridColumn: 'span 2' }}>
-              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Product Description</label>
-              <input
-                type="text"
-                placeholder="Write product details / description..."
+              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Description</label>
+              <textarea
+                rows={2}
+                placeholder="Product description..."
                 value={newProduct.description}
                 onChange={(e) => setNewProduct({ ...newProduct, description: e.target.value })}
-                style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
+                style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db', resize: 'vertical' }}
               />
             </div>
 
             <div style={{ gridColumn: 'span 2' }}>
-              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>
-                Image (Upload from Device or URL)
-              </label>
-              <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                <input
-                  type="text"
-                  placeholder="https://... or upload from device"
-                  value={newProduct.imageUrl}
-                  onChange={(e) => setNewProduct({ ...newProduct, imageUrl: e.target.value })}
-                  style={{ flex: 1, padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
-                />
+              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Upload Pic from Device</label>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                 <label
                   style={{
-                    padding: '8px 10px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '8px 12px',
                     borderRadius: '8px',
                     border: '1px solid #14532D',
                     background: '#f0fdf4',
                     color: '#14532D',
                     fontWeight: 700,
-                    fontSize: '0.78rem',
+                    fontSize: '0.82rem',
                     cursor: 'pointer',
-                    whiteSpace: 'nowrap',
                   }}
                 >
-                  {uploadingField === 'newProduct' ? 'Uploading...' : '📁 Device'}
+                  {uploadingKey === 'product' ? 'Uploading...' : 'Upload Pic from Device'}
                   <input
                     type="file"
                     accept="image/*"
                     style={{ display: 'none' }}
                     onChange={(e) =>
-                      handleDeviceImagePick(e, 'newProduct', (url) =>
+                      handleDevicePicChange(e, 'product', 'products', (url) =>
                         setNewProduct((prev) => ({ ...prev, imageUrl: url }))
                       )
                     }
                   />
                 </label>
+                {newProduct.imageUrl && (
+                  <img
+                    src={newProduct.imageUrl}
+                    alt="Preview"
+                    style={{ width: '38px', height: '38px', objectFit: 'cover', borderRadius: '6px', border: '1px solid #d1d5db' }}
+                  />
+                )}
               </div>
             </div>
 
             <button
               type="submit"
+              disabled={uploadingKey === 'product'}
               style={{
                 padding: '9px 14px',
                 borderRadius: '8px',
@@ -1632,7 +1623,7 @@ export default function AdminPage() {
                 background: '#14532D',
                 color: '#fff',
                 fontWeight: 700,
-                cursor: 'pointer',
+                cursor: uploadingKey === 'product' ? 'not-allowed' : 'pointer',
               }}
             >
               + Add Product
@@ -1652,7 +1643,7 @@ export default function AdminPage() {
                   alignItems: 'center',
                 }}
               >
-                <strong style={{ fontSize: '0.8rem', color: '#14532D' }}>Quick Add Category:</strong>
+                <strong style={{ fontSize: '0.8rem', color: '#14532D' }}>New Category:</strong>
                 <input
                   type="text"
                   placeholder="Category name"
@@ -1662,10 +1653,10 @@ export default function AdminPage() {
                 />
                 <input
                   type="number"
-                  placeholder="Priority (999)"
+                  placeholder="Priority"
                   value={quickCatPriority}
                   onChange={(e) => setQuickCatPriority(e.target.value)}
-                  style={{ width: '110px', padding: '6px 9px', borderRadius: '7px', border: '1px solid #cbd5e1', background: '#fff' }}
+                  style={{ width: '100px', padding: '6px 9px', borderRadius: '7px', border: '1px solid #cbd5e1', background: '#fff' }}
                 />
                 <button
                   type="button"
@@ -1681,7 +1672,7 @@ export default function AdminPage() {
                     cursor: 'pointer',
                   }}
                 >
-                  Save Category
+                  Save
                 </button>
               </div>
             )}
@@ -1690,7 +1681,10 @@ export default function AdminPage() {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(235px, 1fr))', gap: '10px' }}>
             {products.map((p) => {
               const disc = Number(p.discount || 0);
-              const finalPrice = disc > 0 ? Math.max(0, Math.round(Number(p.price || 0) - (Number(p.price || 0) * disc) / 100)) : Number(p.price || 0);
+              const finalPrice =
+                disc > 0
+                  ? Math.max(0, Math.round(Number(p.price || 0) - (Number(p.price || 0) * disc) / 100))
+                  : Number(p.price || 0);
               const desc = p.description || p.details || '';
               return (
                 <div
@@ -1772,7 +1766,7 @@ export default function AdminPage() {
         </div>
       )}
 
-      {/* Categories Tab */}
+      {/* Categories Tab (Upload Pic from Device only) */}
       {activeTab === 'categories' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <form
@@ -1805,7 +1799,7 @@ export default function AdminPage() {
               <input
                 type="text"
                 required
-                placeholder="e.g. Rice & Dal"
+                placeholder="Category name"
                 value={newCategory.name}
                 onChange={(e) => setNewCategory({ ...newCategory, name: e.target.value })}
                 style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
@@ -1837,45 +1831,47 @@ export default function AdminPage() {
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Image (Device / URL)</label>
-              <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                <input
-                  type="text"
-                  placeholder="https://..."
-                  value={newCategory.imageUrl}
-                  onChange={(e) => setNewCategory({ ...newCategory, imageUrl: e.target.value })}
-                  style={{ flex: 1, padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
-                />
+              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Upload Pic from Device</label>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <label
                   style={{
-                    padding: '8px 10px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    padding: '8px 12px',
                     borderRadius: '8px',
                     border: '1px solid #14532D',
                     background: '#f0fdf4',
                     color: '#14532D',
                     fontWeight: 700,
-                    fontSize: '0.78rem',
+                    fontSize: '0.82rem',
                     cursor: 'pointer',
-                    whiteSpace: 'nowrap',
                   }}
                 >
-                  {uploadingField === 'newCategory' ? 'Uploading...' : '📁 Device'}
+                  {uploadingKey === 'category' ? 'Uploading...' : 'Upload Pic from Device'}
                   <input
                     type="file"
                     accept="image/*"
                     style={{ display: 'none' }}
                     onChange={(e) =>
-                      handleDeviceImagePick(e, 'newCategory', (url) =>
+                      handleDevicePicChange(e, 'category', 'categories', (url) =>
                         setNewCategory((prev) => ({ ...prev, imageUrl: url }))
                       )
                     }
                   />
                 </label>
+                {newCategory.imageUrl && (
+                  <img
+                    src={newCategory.imageUrl}
+                    alt="Preview"
+                    style={{ width: '36px', height: '36px', objectFit: 'cover', borderRadius: '6px', border: '1px solid #d1d5db' }}
+                  />
+                )}
               </div>
             </div>
 
             <button
               type="submit"
+              disabled={uploadingKey === 'category'}
               style={{
                 padding: '9px 14px',
                 borderRadius: '8px',
@@ -1883,7 +1879,7 @@ export default function AdminPage() {
                 background: '#14532D',
                 color: '#fff',
                 fontWeight: 700,
-                cursor: 'pointer',
+                cursor: uploadingKey === 'category' ? 'not-allowed' : 'pointer',
               }}
             >
               + Add Category
@@ -1949,7 +1945,7 @@ export default function AdminPage() {
         </div>
       )}
 
-      {/* Banners Tab */}
+      {/* Banners Tab (Upload Pic from Device only) */}
       {activeTab === 'banners' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <form
@@ -1978,11 +1974,11 @@ export default function AdminPage() {
             }}
           >
             <div>
-              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Banner Title</label>
+              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Title</label>
               <input
                 type="text"
                 required
-                placeholder="e.g. Flash Grocery Offer"
+                placeholder="Banner title"
                 value={newBanner.title}
                 onChange={(e) => setNewBanner({ ...newBanner, title: e.target.value })}
                 style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
@@ -2012,45 +2008,47 @@ export default function AdminPage() {
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Image (Device / URL)</label>
-              <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                <input
-                  type="text"
-                  placeholder="https://..."
-                  value={newBanner.imageUrl}
-                  onChange={(e) => setNewBanner({ ...newBanner, imageUrl: e.target.value })}
-                  style={{ flex: 1, padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
-                />
+              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Upload Pic from Device</label>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <label
                   style={{
-                    padding: '8px 10px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    padding: '8px 12px',
                     borderRadius: '8px',
                     border: '1px solid #14532D',
                     background: '#f0fdf4',
                     color: '#14532D',
                     fontWeight: 700,
-                    fontSize: '0.78rem',
+                    fontSize: '0.82rem',
                     cursor: 'pointer',
-                    whiteSpace: 'nowrap',
                   }}
                 >
-                  {uploadingField === 'newBanner' ? 'Uploading...' : '📁 Device'}
+                  {uploadingKey === 'banner' ? 'Uploading...' : 'Upload Pic from Device'}
                   <input
                     type="file"
                     accept="image/*"
                     style={{ display: 'none' }}
                     onChange={(e) =>
-                      handleDeviceImagePick(e, 'newBanner', (url) =>
+                      handleDevicePicChange(e, 'banner', 'banners', (url) =>
                         setNewBanner((prev) => ({ ...prev, imageUrl: url }))
                       )
                     }
                   />
                 </label>
+                {newBanner.imageUrl && (
+                  <img
+                    src={newBanner.imageUrl}
+                    alt="Preview"
+                    style={{ width: '36px', height: '36px', objectFit: 'cover', borderRadius: '6px', border: '1px solid #d1d5db' }}
+                  />
+                )}
               </div>
             </div>
 
             <button
               type="submit"
+              disabled={uploadingKey === 'banner'}
               style={{
                 padding: '9px 14px',
                 borderRadius: '8px',
@@ -2058,7 +2056,7 @@ export default function AdminPage() {
                 background: '#14532D',
                 color: '#fff',
                 fontWeight: 700,
-                cursor: 'pointer',
+                cursor: uploadingKey === 'banner' ? 'not-allowed' : 'pointer',
               }}
             >
               + Add Banner
@@ -2159,7 +2157,7 @@ export default function AdminPage() {
               <input
                 type="text"
                 required
-                placeholder="e.g. Ashulia"
+                placeholder="Area name"
                 value={newArea.name}
                 onChange={(e) => setNewArea({ ...newArea, name: e.target.value })}
                 style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
@@ -2183,7 +2181,7 @@ export default function AdminPage() {
                 type="number"
                 required
                 min="0"
-                placeholder="40"
+                placeholder="0"
                 value={newArea.charge}
                 onChange={(e) => setNewArea({ ...newArea, charge: e.target.value })}
                 style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
