@@ -64,10 +64,12 @@ export default function AdminPage() {
   const [statusMsg, setStatusMsg] = useState('');
   const [uploadingKey, setUploadingKey] = useState('');
 
+  // Quick category add inside Product Add form
   const [showQuickCat, setShowQuickCat] = useState(false);
   const [quickCatName, setQuickCatName] = useState('');
   const [quickCatPriority, setQuickCatPriority] = useState('999');
 
+  // Add form states (Device pic upload only, no manual URL box)
   const [newProduct, setNewProduct] = useState({
     name: '',
     price: '',
@@ -100,12 +102,14 @@ export default function AdminPage() {
     priority: '999',
   });
 
+  // Side-slidable edit drawer state
   const [slideEdit, setSlideEdit] = useState({
     open: false,
     type: null,
     data: null,
   });
 
+  // Coupon form state
   const [couponForm, setCouponForm] = useState({
     code: '',
     type: 'percent',
@@ -113,12 +117,14 @@ export default function AdminPage() {
     minOrderAmount: '',
   });
 
+  // Order actions & Money Receipt modal state
   const [receiptOrder, setReceiptOrder] = useState(null);
   const [receiptModalOpen, setReceiptModalOpen] = useState(false);
   const [addingItemOrderId, setAddingItemOrderId] = useState(null);
   const [selectedProductId, setSelectedProductId] = useState('');
   const [extraItemQty, setExtraItemQty] = useState(1);
 
+  // New Order Alarm state (Admin-only)
   const [alarmActive, setAlarmActive] = useState(false);
   const [newOrderIds, setNewOrderIds] = useState([]);
   const knownOrderIdsRef = useRef(new Set());
@@ -393,6 +399,7 @@ export default function AdminPage() {
         price: Number(prod.price || 0),
         discount: Number(prod.discount || 0),
         qty: qtyToAdd,
+        unit: prod.unit || '',
       });
     }
 
@@ -552,8 +559,6 @@ export default function AdminPage() {
         priority: Number(item?.priority ?? 999),
         discount: Number(item?.discount ?? 0),
         stock: Number(item?.stock ?? item?.quantity ?? 0),
-        stock: Number(item?.stock ?? item?.quantity ?? 0),
-        quantity: Number(item?.stock ?? item?.quantity ?? 0),
         description: item?.description ?? item?.details ?? '',
       },
     });
@@ -581,8 +586,6 @@ export default function AdminPage() {
       ...(type === 'product'
         ? {
             discount: Number(data.discount ?? 0),
-            stock: Number(data.stock ?? data.quantity ?? 0),
-            quantity: Number(data.stock ?? data.quantity ?? 0),
             description: data.description || '',
             details: data.description || '',
           }
@@ -708,7 +711,7 @@ export default function AdminPage() {
               fontWeight: 600,
             }}
           >
-            &larr; Back to Storefront
+            â† Back to Storefront
           </Link>
         </form>
       </main>
@@ -734,7 +737,7 @@ export default function AdminPage() {
           }}
         >
           <div>
-            <strong>NEW ORDER ALARM!</strong> {newOrderIds.length} new order(s) arrived.
+            <strong>ðŸš¨ NEW ORDER ALARM!</strong> {newOrderIds.length} new order(s) arrived.
           </div>
 
           <button
@@ -781,10 +784,11 @@ export default function AdminPage() {
             fontSize: '0.84rem',
           }}
         >
-          View Storefront &rarr;
+          View Storefront â†’
         </Link>
       </div>
 
+      {/* Navigation Tabs */}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '16px' }}>
         {[
           { key: 'orders', label: `Orders (${getActiveOrders(orders).length})` },
@@ -835,6 +839,7 @@ export default function AdminPage() {
         </div>
       )}
 
+      {/* Orders Tab */}
       {activeTab === 'orders' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           {getActiveOrders(orders).length === 0 ? (
@@ -1186,7 +1191,7 @@ export default function AdminPage() {
                         cursor: 'pointer',
                       }}
                     >
-                      Delivered
+                      ðŸšš Delivered
                     </button>
 
                     <button
@@ -1227,7 +1232,7 @@ export default function AdminPage() {
                         cursor: 'pointer',
                       }}
                     >
-                      Print Money Receipt
+                      ðŸ–¨ï¸ Print Money Receipt
                     </button>
                   </div>
                 </div>
@@ -1237,6 +1242,7 @@ export default function AdminPage() {
         </div>
       )}
 
+      {/* Sales Tab */}
       {activeTab === 'sales' && (() => {
         const deliveredList = orders.filter(
           (o) => String(o.status || '').toLowerCase() === 'delivered'
@@ -1410,7 +1416,7 @@ export default function AdminPage() {
                       }}
                       style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid #111827', background: '#111827', color: '#fff', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer' }}
                     >
-                      Print Money Receipt
+                      ðŸ–¨ï¸ Print Money Receipt
                     </button>
                   </div>
                 );
@@ -1420,6 +1426,7 @@ export default function AdminPage() {
         );
       })()}
 
+      {/* Products Tab (Upload Pic from Device only) */}
       {activeTab === 'products' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <form
@@ -1712,7 +1719,7 @@ export default function AdminPage() {
                       )}
                     </div>
                     <div style={{ fontSize: '0.75rem', color: '#374151', marginTop: '2px' }}>
-                      {p.categoryName ? `Category: ${p.categoryName} Â· ` : ''}
+                      {p.categoryName ? `Category: ${p.categoryName} · ` : ''}
                       Stock: <strong>{p.stock ?? p.quantity ?? 0}</strong>
                     </div>
                     {desc && (
@@ -1761,6 +1768,7 @@ export default function AdminPage() {
         </div>
       )}
 
+      {/* Categories Tab (Upload Pic from Device only) */}
       {activeTab === 'categories' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <form
@@ -1939,6 +1947,7 @@ export default function AdminPage() {
         </div>
       )}
 
+      {/* Banners Tab (Upload Pic from Device only) */}
       {activeTab === 'banners' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <form
@@ -2115,6 +2124,7 @@ export default function AdminPage() {
         </div>
       )}
 
+      {/* Areas Tab */}
       {activeTab === 'areas' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <form
@@ -2268,6 +2278,7 @@ export default function AdminPage() {
         </div>
       )}
 
+      {/* Coupon Tab */}
       {activeTab === 'coupons' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           <form
@@ -2413,6 +2424,7 @@ export default function AdminPage() {
         </div>
       )}
 
+      {/* Side-Slidable Edit Drawer */}
       {slideEdit.open && slideEdit.data && (
         <div
           style={{
@@ -2534,25 +2546,6 @@ export default function AdminPage() {
                       <option key={c.id} value={c.id}>{c.name}</option>
                     ))}
                   </select>
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600 }}>Stock / Quantity</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={slideEdit.data.stock ?? slideEdit.data.quantity ?? 0}
-                    onChange={(e) =>
-                      setSlideEdit({
-                        ...slideEdit,
-                        data: {
-                          ...slideEdit.data,
-                          stock: Number(e.target.value),
-                          quantity: Number(e.target.value),
-                        },
-                      })
-                    }
-                    style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db' }}
-                  />
                 </div>
                 <div>
                   <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600 }}>Stock / Quantity</label>
