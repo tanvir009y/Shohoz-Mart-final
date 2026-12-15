@@ -1,6 +1,4 @@
 import { NextResponse } from 'next/server';
-import { writeFile, mkdir } from 'fs/promises';
-import path from 'path';
 import { uploadImageToSupabase } from '@/lib/uploadHelper';
 
 export const runtime = 'nodejs';
@@ -38,7 +36,8 @@ export async function POST(request) {
 
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
-    buffer.type = file.type || 'image/jpeg';
+    const mimeType = file.type || 'image/jpeg';
+    buffer.type = mimeType;
 
     const cleanOriginal = String(file.name || 'image.jpg')
       .replace(/[^a-zA-Z0-9._-]/g, '_')
@@ -56,20 +55,15 @@ export async function POST(request) {
           });
         }
       } catch {
-        // Fallback to local public/uploads directory below
+        // Fallback to inline data URL below when Supabase is unconfigured or fails
       }
     }
 
-    const uploadFolderPath = path.join(process.cwd(), 'public', 'uploads', folder);
-    await mkdir(uploadFolderPath, { recursive: true });
-    const fullFilePath = path.join(uploadFolderPath, safeName);
-    await writeFile(fullFilePath, buffer);
-
-    const localUrl = `/uploads/${folder}/${safeName}`;
+    const dataUrl = `data:${mimeType};base64,${buffer.toString('base64')}`;
     return NextResponse.json({
       success: true,
-      url: localUrl,
-      imageUrl: localUrl,
+      url: dataUrl,
+      imageUrl: dataUrl,
     });
   } catch (err) {
     return NextResponse.json(
