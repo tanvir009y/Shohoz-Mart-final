@@ -1738,7 +1738,7 @@ export default function AdminPage() {
                       )}
                     </div>
                     <div style={{ fontSize: '0.75rem', color: '#374151', marginTop: '2px' }}>
-                      {p.categoryName ? `Category: ${p.categoryName} Â· ` : ''}
+                      {p.categoryName ? `Category: ${p.categoryName} · ` : ''}
                       Stock: <strong>{p.stock ?? p.quantity ?? 0}</strong>
                     </div>
                     {desc && (
@@ -1933,7 +1933,7 @@ export default function AdminPage() {
                   <div>
                     <div style={{ fontWeight: 700 }}>{c.name}</div>
                     <div style={{ fontSize: '0.78rem', color: '#6b7280' }}>
-                      Discount: {c.discount || 0}% Â· Priority: {c.priority ?? 999}
+                      Discount: {c.discount || 0}% · Priority: {c.priority ?? 999}
                     </div>
                   </div>
                 </div>
@@ -2119,7 +2119,7 @@ export default function AdminPage() {
                   <div>
                     <div style={{ fontWeight: 700 }}>{b.title || b.id}</div>
                     <div style={{ fontSize: '0.78rem', color: '#6b7280' }}>
-                      Link: {b.link || '/'} Â· Priority: {b.priority ?? 999}
+                      Link: {b.link || '/'} · Priority: {b.priority ?? 999}
                     </div>
                   </div>
                 </div>
@@ -2274,7 +2274,7 @@ export default function AdminPage() {
                     {a.name} {a.district ? `(${a.district})` : ''}
                   </div>
                   <div style={{ fontSize: '0.8rem', color: '#15803D' }}>
-                    Delivery Charge: à§³{a.charge ?? a.deliveryCharge ?? 0} Â· Priority: {a.priority ?? 999}
+                    Delivery Charge: à§³{a.charge ?? a.deliveryCharge ?? 0} · Priority: {a.priority ?? 999}
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: '6px' }}>

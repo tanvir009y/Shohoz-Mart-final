@@ -573,3 +573,15 @@ body {
 .banner-slide {
   max-width: 100%;
 }
+html, body, main {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+.admin-text-wrap,
+.admin-text-wrap * {
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
