@@ -18,34 +18,62 @@ async function safeFetchJson(url, options = {}) {
 }
 
 export default function AdminPage() {
-  const [activeTab, setActiveTab] = useState('orders'); // 'orders' | 'products' | 'categories' | 'banners' | 'areas' | 'coupons'
+  const [activeTab, setActiveTab] = useState('orders');
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
   const [loginPassword, setLoginPassword] = useState('');
   const [loginError, setLoginError] = useState('');
   const [loggingIn, setLoggingIn] = useState(false);
+
   const [orders, setOrders] = useState([]);
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [banners, setBanners] = useState([]);
   const [areas, setAreas] = useState([]);
   const [coupons, setCoupons] = useState([]);
+
   const [salesDateFilter, setSalesDateFilter] = useState('');
   const [salesFromDate, setSalesFromDate] = useState('');
   const [salesToDate, setSalesToDate] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
 
+  // Add forms state for Products, Categories, Banners, Areas
+  const [newProduct, setNewProduct] = useState({
+    name: '',
+    price: '',
+    discount: '0',
+    priority: '999',
+    categoryId: '',
+    unit: '',
+    imageUrl: '',
+  });
+  const [newCategory, setNewCategory] = useState({
+    name: '',
+    discount: '0',
+    imageUrl: '',
+  });
+  const [newBanner, setNewBanner] = useState({
+    title: '',
+    link: '/',
+    imageUrl: '',
+  });
+  const [newArea, setNewArea] = useState({
+    name: '',
+    district: 'Dhaka',
+    charge: '',
+  });
+
   // Side-slidable edit drawer state
   const [slideEdit, setSlideEdit] = useState({
     open: false,
-    type: null, // 'product' | 'category' | 'banner' | 'area'
+    type: null,
     data: null,
   });
 
   // Coupon form state
   const [couponForm, setCouponForm] = useState({
     code: '',
-    type: 'percent', // 'percent' | 'tk' | 'free_delivery'
+    type: 'percent',
     value: '',
     minOrderAmount: '',
   });
@@ -56,6 +84,14 @@ export default function AdminPage() {
   const [addingItemOrderId, setAddingItemOrderId] = useState(null);
   const [selectedProductId, setSelectedProductId] = useState('');
   const [extraItemQty, setExtraItemQty] = useState(1);
+
+  // New Order Alarm state (Admin-only)
+  const [alarmActive, setAlarmActive] = useState(false);
+  const [newOrderIds, setNewOrderIds] = useState([]);
+  const knownOrderIdsRef = useRef(new Set());
+  const initializedOrdersRef = useRef(false);
+  const audioCtxRef = useRef(null);
+  const alarmIntervalRef = useRef(null);
 
   useEffect(() => {
     try {
@@ -68,188 +104,6 @@ export default function AdminPage() {
       setAuthChecked(true);
     }
   }, []);
-
-  async function handleAdminLogin(e) {
-    e.preventDefault();
-    setLoginError('');
-    setLoggingIn(true);
-    try {
-      const res = await safeFetchJson('/api/admin/auth', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: loginPassword }),
-      });
-      if (res?.success) {
-        try {
-          window.sessionStorage.setItem('shohoz_admin_authed_v1', '1');
-        } catch {
-          // ignore
-        }
-        setIsAuthenticated(true);
-        setLoginPassword('');
-      } else {
-        setLoginError(res?.message || 'Incorrect password.');
-      }
-    } finally {
-      setLoggingIn(false);
-    }
-  }
-
-  function handleAdminLogout() {
-    try {
-      window.sessionStorage.removeItem('shohoz_admin_authed_v1');
-    } catch {
-      // ignore
-    }
-    stopAlarm();
-    setIsAuthenticated(false);
-  }
-
-  function isDeliveredOrder(ord) {
-    return String(ord?.status || '').toLowerCase() === 'delivered';
-  }
-
-  function getActiveOrders(list) {
-    return (Array.isArray(list) ? list : []).filter((o) => !isDeliveredOrder(o));
-  }
-
-  function toLocalDateInputValue(rawDate) {
-    if (!rawDate) return '';
-    const d = new Date(rawDate);
-    if (Number.isNaN(d.getTime())) return '';
-    const year = d.getFullYear();
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-  }
-
-  function getOrderEventDate(ord) {
-    return ord?.deliveredAt || ord?.updatedAt || ord?.createdAt || '';
-  }
-
-  function formatWhatsAppUrl(phoneRaw) {
-    const digits = String(phoneRaw || '').replace(/\D/g, '');
-    if (!digits) return 'https://wa.me/';
-    if (digits.startsWith('880')) return `https://wa.me/${digits}`;
-    if (digits.startsWith('01')) return `https://wa.me/88${digits}`;
-    return `https://wa.me/${digits}`;
-  }
-
-  function extractOrderDetails(ord) {
-    const cust = ord?.customer && typeof ord.customer === 'object' ? ord.customer : {};
-    const name = cust.name || ord?.customerName || 'Customer';
-    const phone = cust.phone || ord?.customerPhone || '';
-    const area = ord?.areaName || ord?.area || cust.area || '';
-    const district = ord?.district || cust.district || '';
-    const road = ord?.roadDetails || cust.roadDetails || '';
-    const address =
-      cust.address ||
-      ord?.address ||
-      [road, area, district].filter(Boolean).join(', ') ||
-      'â€”';
-    const items = Array.isArray(ord?.items) ? ord.items : [];
-    const subtotal =
-      ord?.subtotal ??
-      ord?.productSubtotal ??
-      items.reduce(
-        (s, it) =>
-          s +
-          Math.max(0, Number(it.price || 0) - Number(it.discount || 0)) *
-            Math.max(1, Number(it.qty || 1)),
-        0
-      );
-    const discount = Number(ord?.extraDiscount ?? ord?.couponDiscount ?? 0);
-    const deliveryCharge = Number(ord?.deliveryCharge ?? 0);
-    const grandTotal = Number(
-      ord?.grandTotal ?? ord?.total ?? Math.max(0, subtotal - discount + deliveryCharge)
-    );
-
-    return {
-      name,
-      phone,
-      area,
-      district,
-      address,
-      items,
-      subtotal,
-      discount,
-      deliveryCharge,
-      grandTotal,
-    };
-  }
-
-  async function handleOrderStatus(orderId, nextStatus) {
-    setStatusMsg('');
-    const res = await safeFetchJson(`/api/orders/${encodeURIComponent(orderId)}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status: nextStatus }),
-    });
-    if (res?.success) {
-      setStatusMsg(`Order #${orderId} marked as ${nextStatus}.`);
-      await loadAllData();
-    } else {
-      setStatusMsg(res?.error || res?.message || 'Failed to update order status.');
-    }
-  }
-
-  async function handleAddProductToOrder(ord) {
-    if (!selectedProductId) {
-      setStatusMsg('Select a product to add.');
-      return;
-    }
-    const prod = products.find((p) => String(p.id) === String(selectedProductId));
-    if (!prod) {
-      setStatusMsg('Selected product not found.');
-      return;
-    }
-
-    const qtyToAdd = Math.max(1, Number(extraItemQty || 1));
-    const currentItems = Array.isArray(ord.items) ? [...ord.items] : [];
-    const existingIdx = currentItems.findIndex(
-      (it) => String(it.id) === String(prod.id) || String(it.name) === String(prod.name)
-    );
-
-    if (existingIdx >= 0) {
-      currentItems[existingIdx] = {
-        ...currentItems[existingIdx],
-        qty: Number(currentItems[existingIdx].qty || 1) + qtyToAdd,
-      };
-    } else {
-      currentItems.push({
-        id: prod.id,
-        name: prod.name,
-        price: Number(prod.price || 0),
-        discount: Number(prod.discount || 0),
-        qty: qtyToAdd,
-        unit: prod.unit || '',
-      });
-    }
-
-    const res = await safeFetchJson(`/api/orders/${encodeURIComponent(ord.id)}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ items: currentItems }),
-    });
-
-    if (res?.success) {
-      setStatusMsg(`Added ${prod.name} (Ã—${qtyToAdd}) to order #${ord.id}.`);
-      setAddingItemOrderId(null);
-      setSelectedProductId('');
-      setExtraItemQty(1);
-      await loadAllData();
-    } else {
-      setStatusMsg(res?.error || res?.message || 'Failed to add product to order.');
-    }
-  }
-
-  // New Order Alarm state (Admin-only)
-  const [alarmActive, setAlarmActive] = useState(false);
-  const [newOrderIds, setNewOrderIds] = useState([]);
-  const knownOrderIdsRef = useRef(new Set());
-  const initializedOrdersRef = useRef(false);
-  const audioCtxRef = useRef(null);
-  const alarmIntervalRef = useRef(null);
 
   function playAlarmBeep() {
     try {
@@ -353,6 +207,214 @@ export default function AdminPage() {
     return () => clearInterval(pollTimer);
   }, []);
 
+  async function handleAdminLogin(e) {
+    e.preventDefault();
+    setLoginError('');
+    setLoggingIn(true);
+    try {
+      const res = await safeFetchJson('/api/admin/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: loginPassword }),
+      });
+      if (res?.success) {
+        try {
+          window.sessionStorage.setItem('shohoz_admin_authed_v1', '1');
+        } catch {
+          // ignore
+        }
+        setIsAuthenticated(true);
+        setLoginPassword('');
+      } else {
+        setLoginError(res?.message || 'Incorrect password.');
+      }
+    } finally {
+      setLoggingIn(false);
+    }
+  }
+
+  function isDeliveredOrder(ord) {
+    return String(ord?.status || '').toLowerCase() === 'delivered';
+  }
+
+  function getActiveOrders(list) {
+    return (Array.isArray(list) ? list : []).filter((o) => !isDeliveredOrder(o));
+  }
+
+  function toLocalDateInputValue(rawDate) {
+    if (!rawDate) return '';
+    const d = new Date(rawDate);
+    if (Number.isNaN(d.getTime())) return '';
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }
+
+  function getOrderEventDate(ord) {
+    return ord?.deliveredAt || ord?.updatedAt || ord?.createdAt || '';
+  }
+
+  function formatWhatsAppUrl(phoneRaw) {
+    const digits = String(phoneRaw || '').replace(/\D/g, '');
+    if (!digits) return 'https://wa.me/';
+    if (digits.startsWith('880')) return `https://wa.me/${digits}`;
+    if (digits.startsWith('01')) return `https://wa.me/88${digits}`;
+    return `https://wa.me/${digits}`;
+  }
+
+  function extractOrderDetails(ord) {
+    const cust = ord?.customer && typeof ord.customer === 'object' ? ord.customer : {};
+    const name = cust.name || ord?.customerName || 'Customer';
+    const phone = cust.phone || ord?.customerPhone || '';
+    const area = ord?.areaName || ord?.area || cust.area || '';
+    const district = ord?.district || cust.district || '';
+    const road = ord?.roadDetails || cust.roadDetails || '';
+    const address =
+      cust.address ||
+      ord?.address ||
+      [road, area, district].filter(Boolean).join(', ') ||
+      '—';
+    const items = Array.isArray(ord?.items) ? ord.items : [];
+    const subtotal =
+      ord?.subtotal ??
+      ord?.productSubtotal ??
+      items.reduce(
+        (s, it) =>
+          s +
+          Math.max(0, Number(it.price || 0) - Number(it.discount || 0)) *
+            Math.max(1, Number(it.qty || 1)),
+        0
+      );
+    const discount = Number(ord?.extraDiscount ?? ord?.couponDiscount ?? 0);
+    const deliveryCharge = Number(ord?.deliveryCharge ?? 0);
+    const grandTotal = Number(
+      ord?.grandTotal ?? ord?.total ?? Math.max(0, subtotal - discount + deliveryCharge)
+    );
+
+    return {
+      name,
+      phone,
+      area,
+      district,
+      address,
+      items,
+      subtotal,
+      discount,
+      deliveryCharge,
+      grandTotal,
+    };
+  }
+
+  async function handleOrderStatus(orderId, nextStatus) {
+    setStatusMsg('');
+    const res = await safeFetchJson(`/api/orders/${encodeURIComponent(orderId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: nextStatus }),
+    });
+    if (res?.success) {
+      setStatusMsg(`Order #${orderId} marked as ${nextStatus}.`);
+      await loadAllData();
+    } else {
+      setStatusMsg(res?.error || res?.message || 'Failed to update order status.');
+    }
+  }
+
+  async function handleAddProductToOrder(ord) {
+    if (!selectedProductId) {
+      setStatusMsg('Select a product to add.');
+      return;
+    }
+    const prod = products.find((p) => String(p.id) === String(selectedProductId));
+    if (!prod) {
+      setStatusMsg('Selected product not found.');
+      return;
+    }
+
+    const qtyToAdd = Math.max(1, Number(extraItemQty || 1));
+    const currentItems = Array.isArray(ord.items) ? [...ord.items] : [];
+    const existingIdx = currentItems.findIndex(
+      (it) => String(it.id) === String(prod.id) || String(it.name) === String(prod.name)
+    );
+
+    if (existingIdx >= 0) {
+      currentItems[existingIdx] = {
+        ...currentItems[existingIdx],
+        qty: Number(currentItems[existingIdx].qty || 1) + qtyToAdd,
+      };
+    } else {
+      currentItems.push({
+        id: prod.id,
+        name: prod.name,
+        price: Number(prod.price || 0),
+        discount: Number(prod.discount || 0),
+        qty: qtyToAdd,
+        unit: prod.unit || '',
+      });
+    }
+
+    const res = await safeFetchJson(`/api/orders/${encodeURIComponent(ord.id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items: currentItems }),
+    });
+
+    if (res?.success) {
+      setStatusMsg(`Added ${prod.name} (×${qtyToAdd}) to order #${ord.id}.`);
+      setAddingItemOrderId(null);
+      setSelectedProductId('');
+      setExtraItemQty(1);
+      await loadAllData();
+    } else {
+      setStatusMsg(res?.error || res?.message || 'Failed to add product to order.');
+    }
+  }
+
+  async function handleCreateItem(type, payload, resetFn) {
+    setStatusMsg('');
+    const endpointMap = {
+      product: '/api/products',
+      category: '/api/categories',
+      banner: '/api/banners',
+      area: '/api/areas',
+    };
+    const res = await safeFetchJson(endpointMap[type], {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+
+    if (res?.success) {
+      setStatusMsg(`Added new ${type} successfully.`);
+      if (resetFn) resetFn();
+      await loadAllData();
+    } else {
+      setStatusMsg(res?.error || res?.message || `Failed to add ${type}.`);
+    }
+  }
+
+  async function handleDeleteItem(type, id, label = '') {
+    if (!id) return;
+    setStatusMsg('');
+    const endpointMap = {
+      product: `/api/products/${encodeURIComponent(id)}`,
+      category: `/api/categories/${encodeURIComponent(id)}`,
+      banner: `/api/banners/${encodeURIComponent(id)}`,
+      area: `/api/areas/${encodeURIComponent(id)}`,
+    };
+    const res = await safeFetchJson(endpointMap[type], {
+      method: 'DELETE',
+    });
+
+    if (res?.success) {
+      setStatusMsg(`Deleted ${type}${label ? ` "${label}"` : ''}.`);
+      await loadAllData();
+    } else {
+      setStatusMsg(res?.error || res?.message || `Failed to delete ${type}.`);
+    }
+  }
+
   async function handleCreateCoupon(e) {
     e.preventDefault();
     setStatusMsg('');
@@ -429,48 +491,6 @@ export default function AdminPage() {
       setStatusMsg(res?.message || `Failed to update ${type}.`);
     }
   }
-  const [newProduct, setNewProduct] = useState({ name: '', price: '', discount: '0', priority: '999', categoryId: '', unit: '', imageUrl: '' });
-  const [newCategory, setNewCategory] = useState({ name: '', discount: '0', imageUrl: '' });
-  const [newBanner, setNewBanner] = useState({ title: '', link: '/', imageUrl: '' });
-  const [newArea, setNewArea] = useState({ name: '', district: 'Dhaka', charge: '' });
-
-  async function handleCreateItem(type, payload, resetFn) {
-    setStatusMsg('');
-    const endpointMap = {
-      product: '/api/products',
-      category: '/api/categories',
-      banner: '/api/banners',
-      area: '/api/areas',
-    };
-    const res = await safeFetchJson(endpointMap[type], {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    if (res?.success) {
-      setStatusMsg(`Added new ${type} successfully.`);
-      if (resetFn) resetFn();
-      await loadAllData();
-    } else {
-      setStatusMsg(res?.error || res?.message || `Failed to add ${type}.`);
-    }
-  }
-
-  async function handleDeleteItem(type, id, label = '') {
-    if (!id) return;
-    setStatusMsg('');
-    const res = await safeFetchJson(`/api/${type}s/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-    });
-    if (res?.success) {
-      setStatusMsg(`Deleted ${type}${label ? ` "${label}"` : ''}.`);
-      await loadAllData();
-    } else {
-      setStatusMsg(res?.error || res?.message || `Failed to delete ${type}.`);
-    }
-  }
-
-
 
   if (!authChecked) {
     return (
@@ -571,7 +591,7 @@ export default function AdminPage() {
               fontWeight: 600,
             }}
           >
-            â† Back to Storefront
+            ← Back to Storefront
           </Link>
         </form>
       </main>
@@ -580,7 +600,6 @@ export default function AdminPage() {
 
   return (
     <main className="container" style={{ paddingTop: '16px', paddingBottom: '60px' }}>
-      {/* New Order Alarm Banner (Admin Only) */}
       {alarmActive && (
         <div
           role="alert"
@@ -598,7 +617,7 @@ export default function AdminPage() {
           }}
         >
           <div>
-            <strong>ðŸš¨ NEW ORDER ALARM!</strong> {newOrderIds.length} new order(s) arrived.
+            <strong>🚨 NEW ORDER ALARM!</strong> {newOrderIds.length} new order(s) arrived.
           </div>
 
           <button
@@ -645,11 +664,11 @@ export default function AdminPage() {
             fontSize: '0.84rem',
           }}
         >
-          View Storefront â†’
+          View Storefront →
         </Link>
       </div>
 
-      {/* Navigation Tabs including Coupon */}
+      {/* Navigation Tabs */}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '16px' }}>
         {[
           { key: 'orders', label: `Orders (${getActiveOrders(orders).length})` },
@@ -703,9 +722,10 @@ export default function AdminPage() {
       {/* Orders Tab */}
       {activeTab === 'orders' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          {orders.filter((o) => String(o.status || '').toLowerCase() !== 'delivered').length === 0 ? (
+          {getActiveOrders(orders).length === 0 ? (
             <p style={{ color: '#6b7280' }}>No orders received yet.</p>
-          ) : (getActiveOrders(orders).map((ord) => {
+          ) : (
+            getActiveOrders(orders).map((ord) => {
               const info = extractOrderDetails(ord);
               const isNew = newOrderIds.includes(String(ord.id));
               const statusVal = String(ord.status || 'pending').toLowerCase();
@@ -721,7 +741,6 @@ export default function AdminPage() {
                     boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
                   }}
                 >
-                  {/* Top Header Box */}
                   <div
                     style={{
                       display: 'flex',
@@ -768,12 +787,11 @@ export default function AdminPage() {
                         {statusVal}
                       </span>
                       <span style={{ fontWeight: 800, fontSize: '1.05rem', color: '#14532D' }}>
-                        à§³{info.grandTotal}
+                        ৳{info.grandTotal}
                       </span>
                     </div>
                   </div>
 
-                  {/* Customer Info & WhatsApp / Call Buttons Box */}
                   <div
                     style={{
                       background: '#f9fafb',
@@ -797,7 +815,7 @@ export default function AdminPage() {
                         <strong>Customer:</strong> {info.name}
                         {info.phone && (
                           <span style={{ marginLeft: '10px', fontWeight: 700, color: '#111827' }}>
-                            ðŸ“ž {info.phone}
+                            📞 {info.phone}
                           </span>
                         )}
                       </div>
@@ -843,7 +861,6 @@ export default function AdminPage() {
                     </div>
                   </div>
 
-                  {/* Ordered Items Box */}
                   <div
                     style={{
                       border: '1px solid #e5e7eb',
@@ -874,16 +891,15 @@ export default function AdminPage() {
                               }}
                             >
                               <span>
-                                {i + 1}. {it.name} Ã— {qty}
+                                {i + 1}. {it.name} × {qty}
                               </span>
-                              <strong>à§³{unit * qty}</strong>
+                              <strong>৳{unit * qty}</strong>
                             </div>
                           );
                         })}
                       </div>
                     )}
 
-                    {/* Billing Summary Inside Box */}
                     <div
                       style={{
                         marginTop: '8px',
@@ -896,16 +912,15 @@ export default function AdminPage() {
                         color: '#374151',
                       }}
                     >
-                      <span>Subtotal: <strong>à§³{info.subtotal}</strong></span>
-                      <span>Discount: <strong>à§³{info.discount}</strong></span>
-                      <span>Delivery: <strong>à§³{info.deliveryCharge}</strong></span>
+                      <span>Subtotal: <strong>৳{info.subtotal}</strong></span>
+                      <span>Discount: <strong>৳{info.discount}</strong></span>
+                      <span>Delivery: <strong>৳{info.deliveryCharge}</strong></span>
                       <span style={{ color: '#14532D' }}>
-                        Grand Total: <strong>à§³{info.grandTotal}</strong>
+                        Grand Total: <strong>৳{info.grandTotal}</strong>
                       </span>
                     </div>
                   </div>
 
-                  {/* Add More Product Inline Box */}
                   {addingItemOrderId === ord.id && (
                     <div
                       style={{
@@ -936,7 +951,7 @@ export default function AdminPage() {
                         <option value="">-- Select Product to Add --</option>
                         {products.map((p) => (
                           <option key={p.id} value={p.id}>
-                            {p.name} â€” à§³{p.price}
+                            {p.name} — ৳{p.price}
                           </option>
                         ))}
                       </select>
@@ -989,10 +1004,9 @@ export default function AdminPage() {
                     </div>
                   )}
 
-                  {/* Action Buttons: Accept, Cancel, Add More Product, Print Money Receipt */}
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                      {statusVal !== 'accepted' && (
-                        <button
+                    {statusVal !== 'accepted' && (
+                      <button
                         type="button"
                         onClick={() => {
                           setOrders((prev) =>
@@ -1015,9 +1029,10 @@ export default function AdminPage() {
                           cursor: 'pointer',
                         }}
                       >
-                        âœ“ Accept
+                        ✓ Accept
                       </button>
-                      )}<button
+                    )}
+                    <button
                       type="button"
                       onClick={() => handleOrderStatus(ord.id, 'cancelled')}
                       style={{
@@ -1031,12 +1046,18 @@ export default function AdminPage() {
                         cursor: 'pointer',
                       }}
                     >
-                      âœ• Cancel
+                      ✕ Cancel
                     </button>
                     <button
                       type="button"
                       onClick={() => {
-                        setOrders((prev) => prev.map((item) => String(item.id) === String(ord.id) ? { ...item, status: 'delivered', deliveredAt: new Date().toISOString() } : item));
+                        setOrders((prev) =>
+                          prev.map((item) =>
+                            String(item.id) === String(ord.id)
+                              ? { ...item, status: 'delivered', deliveredAt: new Date().toISOString() }
+                              : item
+                          )
+                        );
                         handleOrderStatus(ord.id, 'delivered');
                       }}
                       style={{
@@ -1050,7 +1071,7 @@ export default function AdminPage() {
                         cursor: 'pointer',
                       }}
                     >
-                      ðŸšš Delivered
+                      🚚 Delivered
                     </button>
 
                     <button
@@ -1091,7 +1112,7 @@ export default function AdminPage() {
                         cursor: 'pointer',
                       }}
                     >
-                      ðŸ–¨ï¸ Print Money Receipt
+                      🖨️ Print Money Receipt
                     </button>
                   </div>
                 </div>
@@ -1100,8 +1121,8 @@ export default function AdminPage() {
           )}
         </div>
       )}
-      
-      {/* Sales Tab: Delivered Orders Only + Product & Delivery Summary */}
+
+      {/* Sales Tab */}
       {activeTab === 'sales' && (() => {
         const deliveredList = orders.filter(
           (o) => String(o.status || '').toLowerCase() === 'delivered'
@@ -1151,7 +1172,10 @@ export default function AdminPage() {
                     value={salesDateFilter}
                     onChange={(e) => {
                       setSalesDateFilter(e.target.value);
-                      if (e.target.value) { setSalesFromDate(''); setSalesToDate(''); }
+                      if (e.target.value) {
+                        setSalesFromDate('');
+                        setSalesToDate('');
+                      }
                     }}
                     style={{ padding: '7px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.84rem' }}
                   />
@@ -1186,7 +1210,11 @@ export default function AdminPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => { setSalesDateFilter(''); setSalesFromDate(''); setSalesToDate(''); }}
+                  onClick={() => {
+                    setSalesDateFilter('');
+                    setSalesFromDate('');
+                    setSalesToDate('');
+                  }}
                   style={{ padding: '7px 12px', borderRadius: '8px', border: '1px solid #d1d5db', background: '#f9fafb', fontWeight: 700, fontSize: '0.82rem', cursor: 'pointer' }}
                 >
                   Reset Date Filter
@@ -1196,15 +1224,15 @@ export default function AdminPage() {
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
                 <div style={{ background: '#f0fdf4', border: '1px solid #86efac', borderRadius: '10px', padding: '8px 12px' }}>
                   <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#14532D' }}>Product Price ({visibleSales.length})</div>
-                  <div style={{ fontSize: '1rem', fontWeight: 900, color: '#14532D' }}>à§³{summary.productPriceTotal}</div>
+                  <div style={{ fontSize: '1rem', fontWeight: 900, color: '#14532D' }}>৳{summary.productPriceTotal}</div>
                 </div>
                 <div style={{ background: '#eff6ff', border: '1px solid #93c5fd', borderRadius: '10px', padding: '8px 12px' }}>
                   <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#1d4ed8' }}>Delivery Charge</div>
-                  <div style={{ fontSize: '1rem', fontWeight: 900, color: '#1d4ed8' }}>à§³{summary.deliveryChargeTotal}</div>
+                  <div style={{ fontSize: '1rem', fontWeight: 900, color: '#1d4ed8' }}>৳{summary.deliveryChargeTotal}</div>
                 </div>
                 <div style={{ background: '#14532D', borderRadius: '10px', padding: '8px 14px', color: '#ffffff' }}>
                   <div style={{ fontSize: '0.74rem', fontWeight: 700, opacity: 0.9 }}>Total Sales</div>
-                  <div style={{ fontSize: '1.05rem', fontWeight: 900 }}>à§³{summary.grandTotal}</div>
+                  <div style={{ fontSize: '1.05rem', fontWeight: 900 }}>৳{summary.grandTotal}</div>
                 </div>
               </div>
             </div>
@@ -1231,12 +1259,12 @@ export default function AdminPage() {
                         <span style={{ padding: '3px 10px', borderRadius: '999px', fontSize: '0.74rem', fontWeight: 700, background: '#ccfbf1', color: '#0f766e' }}>
                           DELIVERED
                         </span>
-                        <strong style={{ color: '#14532D' }}>à§³{info.grandTotal}</strong>
+                        <strong style={{ color: '#14532D' }}>৳{info.grandTotal}</strong>
                       </div>
                     </div>
 
                     <div style={{ fontSize: '0.84rem', color: '#374151', marginBottom: '8px' }}>
-                      <strong>Customer:</strong> {info.name} {info.phone ? `(ðŸ“ž ${info.phone})` : ''} â€” {info.address}
+                      <strong>Customer:</strong> {info.name} {info.phone ? `(📞 ${info.phone})` : ''} — {info.address}
                     </div>
 
                     <div style={{ background: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: '8px', padding: '8px 10px', marginBottom: '8px', fontSize: '0.83rem' }}>
@@ -1246,26 +1274,29 @@ export default function AdminPage() {
                         const qty = Math.max(1, Number(it.qty || 1));
                         return (
                           <div key={idx} style={{ display: 'flex', justifyContent: 'space-between' }}>
-                            <span>{it.name} Ã— {qty}</span>
-                            <strong>à§³{unit * qty}</strong>
+                            <span>{it.name} × {qty}</span>
+                            <strong>৳{unit * qty}</strong>
                           </div>
                         );
                       })}
                     </div>
 
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '14px', fontSize: '0.83rem', marginBottom: '10px', color: '#111827' }}>
-                      <span>Product Price: <strong>à§³{info.subtotal}</strong></span>
-                      <span style={{ color: '#1d4ed8' }}>Delivery Charge: <strong>à§³{info.deliveryCharge}</strong></span>
-                      <span>Discount: <strong>à§³{info.discount}</strong></span>
-                      <span style={{ color: '#14532D' }}>Total: <strong>à§³{info.grandTotal}</strong></span>
+                      <span>Product Price: <strong>৳{info.subtotal}</strong></span>
+                      <span style={{ color: '#1d4ed8' }}>Delivery Charge: <strong>৳{info.deliveryCharge}</strong></span>
+                      <span>Discount: <strong>৳{info.discount}</strong></span>
+                      <span style={{ color: '#14532D' }}>Total: <strong>৳{info.grandTotal}</strong></span>
                     </div>
 
                     <button
                       type="button"
-                      onClick={() => { setReceiptOrder(ord); setReceiptModalOpen(true); }}
+                      onClick={() => {
+                        setReceiptOrder(ord);
+                        setReceiptModalOpen(true);
+                      }}
                       style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid #111827', background: '#111827', color: '#fff', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer' }}
                     >
-                      ðŸ–¨ï¸ Print Money Receipt
+                      🖨️ Print Money Receipt
                     </button>
                   </div>
                 );
@@ -1274,6 +1305,7 @@ export default function AdminPage() {
           </div>
         );
       })()}
+
       {/* Products Tab with Add, Delete & Side-Slidable Edit */}
       {activeTab === 'products' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
@@ -1291,7 +1323,16 @@ export default function AdminPage() {
                   unit: newProduct.unit.trim(),
                   imageUrl: newProduct.imageUrl.trim(),
                 },
-                () => setNewProduct({ name: '', price: '', discount: '0', priority: '999', categoryId: '', unit: '', imageUrl: '' })
+                () =>
+                  setNewProduct({
+                    name: '',
+                    price: '',
+                    discount: '0',
+                    priority: '999',
+                    categoryId: '',
+                    unit: '',
+                    imageUrl: '',
+                  })
               );
             }}
             style={{
@@ -1424,6 +1465,7 @@ export default function AdminPage() {
           </div>
         </div>
       )}
+
       {/* Categories Tab with Add, Delete & Side-Slidable Edit */}
       {activeTab === 'categories' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
@@ -1556,6 +1598,7 @@ export default function AdminPage() {
           </div>
         </div>
       )}
+
       {/* Banners Tab with Add, Delete & Side-Slidable Edit */}
       {activeTab === 'banners' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
@@ -1686,6 +1729,7 @@ export default function AdminPage() {
           </div>
         </div>
       )}
+
       {/* Areas Tab with Add, Delete & Side-Slidable Edit */}
       {activeTab === 'areas' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
@@ -1825,8 +1869,7 @@ export default function AdminPage() {
         </div>
       )}
 
-
-      {/* Coupon Tab (Add & Delete Coupons: percent, tk, free_delivery with minOrderAmount) */}
+      {/* Coupon Tab */}
       {activeTab === 'coupons' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           <form
@@ -1944,10 +1987,10 @@ export default function AdminPage() {
                         ? 'Free Delivery'
                         : cp.type === 'percent'
                         ? `${cp.value}% off products`
-                        : `à§³${cp.value} off products`}
+                        : `৳${cp.value} off products`}
                     </span>
                     <div style={{ fontSize: '0.78rem', color: '#6b7280' }}>
-                      Min Order Amount (Product Subtotal): à§³{Number(cp.minOrderAmount || 0)}
+                      Min Order Amount (Product Subtotal): ৳{Number(cp.minOrderAmount || 0)}
                     </div>
                   </div>
                   <button
@@ -2025,7 +2068,7 @@ export default function AdminPage() {
                   fontWeight: 600,
                 }}
               >
-                âœ•
+                ✕
               </button>
             </div>
 
@@ -2147,7 +2190,7 @@ export default function AdminPage() {
                   <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600 }}>District</label>
                   <input
                     type="text"
-                    value={slideEdit.data.district || 'Mymensingh'}
+                    value={slideEdit.data.district || 'Dhaka'}
                     onChange={(e) =>
                       setSlideEdit({ ...slideEdit, data: { ...slideEdit.data, district: e.target.value } })
                     }
@@ -2212,6 +2255,7 @@ export default function AdminPage() {
           </form>
         </div>
       )}
+
       <MoneyReceiptModal
         isOpen={receiptModalOpen}
         onClose={() => setReceiptModalOpen(false)}
