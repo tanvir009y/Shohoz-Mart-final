@@ -2909,13 +2909,26 @@ export default function AdminPage() {
               </>
             )}
 
-            <div style={{ marginTop: 'auto', display: 'flex', gap: '8px' }}>
+            <div
+              style={{
+                position: 'sticky',
+                bottom: 0,
+                zIndex: 20,
+                marginTop: 'auto',
+                paddingTop: '10px',
+                paddingBottom: '12px',
+                background: '#ffffff',
+                borderTop: '1px solid #e5e7eb',
+                display: 'flex',
+                gap: '8px',
+              }}
+            >
               <button
                 type="button"
                 onClick={closeSlideEditor}
                 style={{
                   flex: 1,
-                  padding: '9px',
+                  padding: '10px',
                   borderRadius: '8px',
                   border: '1px solid #d1d5db',
                   background: '#f9fafb',
@@ -2928,8 +2941,8 @@ export default function AdminPage() {
               <button
                 type="submit"
                 style={{
-                  flex: 1,
-                  padding: '9px',
+                  flex: 1.5,
+                  padding: '10px',
                   borderRadius: '8px',
                   border: 'none',
                   background: '#14532D',
