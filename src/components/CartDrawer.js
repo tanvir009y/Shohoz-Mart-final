@@ -15,16 +15,7 @@ async function safeFetchJson(url) {
   }
 }
 
-const DISTRICTS = [
-  'Mymensingh',
-  'Dhaka',
-  'Gazipur',
-  'Jamalpur',
-  'Netrokona',
-  'Sherpur',
-  'Tangail',
-  'Kishoreganj',
-];
+const DISTRICTS = [];
 
 export default function CartDrawer() {
   const {
@@ -68,31 +59,33 @@ export default function CartDrawer() {
   }, [isDrawerOpen]);
 
   const availableDistricts = useMemo(() => {
-    const set = new Set(DISTRICTS);
+    const set = new Set();
     for (const a of areas) {
       const d = String(a?.district || '').trim();
       if (d) set.add(d);
     }
-    return Array.from(set);
+    const list = Array.from(set);
+    return list.length > 0 ? list : ['Dhaka'];
   }, [areas]);
 
   useEffect(() => {
-    if (!district && availableDistricts.length > 0) {
-      setDistrict(availableDistricts[0]);
+    if (availableDistricts.length > 0) {
+      const exists = availableDistricts.some(
+        (d) => String(d).trim().toLowerCase() === String(district || '').trim().toLowerCase()
+      );
+      if (!exists) {
+        setDistrict(availableDistricts[0]);
+      }
     }
   }, [district, availableDistricts, setDistrict]);
 
-  // Filter areas matching selected district (case-insensitive, trimmed)
+  // Filter areas strictly matching selected district (case-insensitive, trimmed)
   const filteredAreas = useMemo(() => {
     const target = String(district || '').trim().toLowerCase();
-    const hasDistrictTag = areas.some((a) => a?.district && String(a.district).trim());
-    if (!hasDistrictTag || !target) return areas;
-    const matched = areas.filter(
-      (a) =>
-        !a?.district ||
-        String(a.district).trim().toLowerCase() === target
+    if (!target) return [];
+    return areas.filter(
+      (a) => String(a?.district || '').trim().toLowerCase() === target
     );
-    return matched.length > 0 ? matched : areas;
   }, [areas, district]);
 
   const selectedArea = useMemo(
