@@ -20,6 +20,15 @@ async function parseIncomingBody(request) {
   return JSON.parse(text);
 }
 
+function normalizeImageUrl(raw) {
+  const val = String(raw || '').trim();
+  if (!val) return '';
+  if (val.startsWith('data:image/') || /^https?:\/\//i.test(val) || val.startsWith('/')) {
+    return val;
+  }
+  return '';
+}
+
 export async function GET() {
   try {
     const db = getAdminDb();
@@ -61,8 +70,9 @@ export async function POST(request) {
     const priority = Number(body?.priority ?? 999);
     const stockVal = Number(body?.stock ?? body?.quantity ?? 0);
     const description = String(body?.description ?? body?.details ?? '').trim();
-    const imageUrl = String(body?.imageUrl ?? body?.image ?? '').trim();
+    const imageUrl = normalizeImageUrl(body?.imageUrl ?? body?.image ?? '');
 
+    const now = new Date().toISOString();
     const docData = {
       name,
       price: Number.isFinite(price) ? price : 0,
@@ -76,8 +86,8 @@ export async function POST(request) {
       details: description,
       imageUrl,
       image: imageUrl,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+      createdAt: now,
+      updatedAt: now,
     };
 
     const ref = await db.collection('products').add(docData);

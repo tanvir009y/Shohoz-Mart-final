@@ -3,7 +3,7 @@ import { uploadImageToSupabase } from '@/lib/uploadHelper';
 
 export const runtime = 'nodejs';
 
-function hasSupabaseConfig() {
+function getSupabaseEnv() {
   const url = String(process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || '')
     .replace(/^["']|["']$/g, '')
     .trim();
@@ -17,7 +17,15 @@ function hasSupabaseConfig() {
   )
     .replace(/^["']|["']$/g, '')
     .trim();
-  return /^https?:\/\//i.test(url) && Boolean(key);
+  const bucket = String(
+    process.env.SUPABASE_BUCKET_NAME ||
+      process.env.SUPABASE_BUCKET ||
+      'shohoz-mart'
+  )
+    .replace(/^["']|["']$/g, '')
+    .trim();
+
+  return { url, key, bucket, configured: /^https?:\/\//i.test(url) && Boolean(key) };
 }
 
 export async function POST(request) {
@@ -44,18 +52,26 @@ export async function POST(request) {
       .toLowerCase();
     const safeName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${cleanOriginal}`;
 
-    if (hasSupabaseConfig()) {
+    const env = getSupabaseEnv();
+
+    if (env.configured) {
       const publicUrl = await uploadImageToSupabase(buffer, folder, safeName);
       if (!publicUrl) {
         return NextResponse.json(
-          { success: false, error: 'Supabase upload did not return a public URL.' },
+          {
+            success: false,
+            error: `Supabase upload succeeded without public URL (bucket: ${env.bucket}).`,
+          },
           { status: 500 }
         );
       }
+
       return NextResponse.json({
         success: true,
         url: publicUrl,
         imageUrl: publicUrl,
+        storage: 'supabase',
+        bucket: env.bucket,
       });
     }
 
@@ -64,10 +80,14 @@ export async function POST(request) {
       success: true,
       url: dataUrl,
       imageUrl: dataUrl,
+      storage: 'inline-fallback',
     });
   } catch (err) {
     return NextResponse.json(
-      { success: false, error: err?.message || 'Image upload failed.' },
+      {
+        success: false,
+        error: err?.message || 'Image upload failed.',
+      },
       { status: 500 }
     );
   }
