@@ -59,6 +59,7 @@ export async function POST(request) {
     const price = Number(body?.price ?? 0);
     const discount = Number(body?.discount ?? 0);
     const priority = Number(body?.priority ?? 999);
+    const stockVal = Number(body?.stock ?? body?.quantity ?? 0);
     const description = String(body?.description ?? body?.details ?? '').trim();
     const imageUrl = String(body?.imageUrl ?? body?.image ?? '').trim();
 
@@ -69,7 +70,8 @@ export async function POST(request) {
       categoryId: String(body?.categoryId || '').trim(),
       categoryName: String(body?.categoryName || '').trim(),
       priority: Number.isFinite(priority) ? priority : 999,
-      unit: String(body?.unit || '').trim(),
+      stock: Number.isFinite(stockVal) ? stockVal : 0,
+      quantity: Number.isFinite(stockVal) ? stockVal : 0,
       description,
       details: description,
       imageUrl,
