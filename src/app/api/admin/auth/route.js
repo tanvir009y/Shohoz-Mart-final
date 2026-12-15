@@ -4,6 +4,8 @@ export const runtime = 'nodejs';
 import { NextResponse } from 'next/server';
 import { getAdminRtdb } from '@/lib/firebaseAdmin';
 
+const FALLBACK_ADMIN_PASSWORD = 'hafiz';
+
 export async function POST(request) {
   try {
     let password = '';
@@ -43,7 +45,7 @@ export async function POST(request) {
     }
 
     if (!expectedPassword) {
-      expectedPassword = 'admin';
+      expectedPassword = FALLBACK_ADMIN_PASSWORD;
     }
 
     if (password === expectedPassword) {
