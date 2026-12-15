@@ -38,7 +38,7 @@ export default function BannerSlider({ banners = [] }) {
       >
         <div
           className="banner-track"
-          style={{ transform: 	ranslateX(-%) }}
+          style={{ transform: 'translateX(-' + (index * 100) + '%)' }}
         >
           {sortedBanners.map((banner) => {
             const rawHref = (banner.link || banner.clickLink || '').trim();
@@ -47,7 +47,7 @@ export default function BannerSlider({ banners = [] }) {
               ? '/'
               : isExternal || rawHref.startsWith('/')
               ? rawHref
-              : /;
+              : '/' + rawHref;
 
             return isExternal ? (
               <a
@@ -81,9 +81,9 @@ export default function BannerSlider({ banners = [] }) {
               <button
                 key={b.id}
                 type="button"
-                className={anner-dot }
+                className={'banner-dot ' + (i === index ? 'active' : '')}
                 onClick={() => setIndex(i)}
-                aria-label={Banner }
+                aria-label={'Banner ' + (i + 1)}
               />
             ))}
           </div>
