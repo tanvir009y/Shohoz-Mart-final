@@ -619,7 +619,7 @@ export default function AdminPage() {
 
   if (!authChecked) {
     return (
-      <main className="container" style={{ paddingTop: '48px', paddingBottom: '60px', maxWidth: '420px' }}>
+      <main className="container shohoz-force-wrap" style={{ paddingTop: '48px', paddingBottom: '60px', maxWidth: '420px' }}>
         <div style={{ background: '#fff', border: '1px solid #d1d5db', borderRadius: '12px', padding: '24px', textAlign: 'center', color: '#374151' }}>
           Checking admin access...
         </div>
@@ -629,7 +629,7 @@ export default function AdminPage() {
 
   if (!isAuthenticated) {
     return (
-      <main className="container" style={{ paddingTop: '48px', paddingBottom: '60px', maxWidth: '420px' }}>
+      <main className="container shohoz-force-wrap" style={{ paddingTop: '48px', paddingBottom: '60px', maxWidth: '420px' }}>
         <form
           onSubmit={handleAdminLogin}
           style={{
@@ -724,7 +724,7 @@ export default function AdminPage() {
   }
 
   return (
-    <main className="container" style={{ paddingTop: '16px', paddingBottom: '60px' }}>
+    <main className="container shohoz-force-wrap" style={{ paddingTop: '16px', paddingBottom: '60px' }}>
       {alarmActive && (
         <div
           role="alert"
@@ -2119,7 +2119,7 @@ export default function AdminPage() {
                   <div>
                     <div style={{ fontWeight: 700 }}>{b.title || b.id}</div>
                     <div style={{ fontSize: '0.78rem', color: '#6b7280' }}>
-                      Link: {b.link || '/'} · Priority: {b.priority ?? 999}
+                      Link: <span style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{b.link || '/'} · Priority: {b.priority ?? 999}
                     </div>
                   </div>
                 </div>

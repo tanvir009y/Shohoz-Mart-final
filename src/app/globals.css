@@ -585,3 +585,20 @@ html, body, main {
   overflow-wrap: anywhere;
   word-break: break-word;
 }
+/* shohoz-force-wrap: বড় লেখা বা লিংক স্ক্রিনের বাইরে যাওয়া বন্ধ করে */
+.shohoz-force-wrap,
+.shohoz-force-wrap div,
+.shohoz-force-wrap p,
+.shohoz-force-wrap span,
+.shohoz-force-wrap a,
+.shohoz-force-wrap h1,
+.shohoz-force-wrap h2,
+.shohoz-force-wrap h3,
+.shohoz-force-wrap h4,
+.shohoz-force-wrap strong,
+.shohoz-force-wrap small {
+  max-width: 100% !important;
+  min-width: 0 !important;
+  overflow-wrap: anywhere !important;
+  word-break: break-word !important;
+}
